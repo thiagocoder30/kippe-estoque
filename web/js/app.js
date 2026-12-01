@@ -860,20 +860,20 @@ class KippeApplication {
         `).join('') || '<div style="background:#F8FAFC;border:1px dashed #CBD5E1;border-radius:10px;padding:12px;text-align:center;font-size:11px;font-weight:700;color:#64748B;">Nenhum canhoto retido pendente.</div>';
 
         const prodHtml = reqList.map(pr => `
-            <div style="border:1px solid #FDE68A;background:#FFFBEB;border-radius:12px;padding:11px;display:flex;flex-direction:column;gap:8px;">
+            <div data-pr-card="${pr.id}" style="border:1px solid #FDE68A;background:#FFFBEB;border-radius:12px;padding:11px;display:flex;flex-direction:column;gap:8px;">
                 <div>
                     <span style="display:inline-block;background:#FEF3C7;color:#92400E;border:1px solid #FCD34D;font-size:8.5px;font-weight:900;text-transform:uppercase;padding:2px 6px;border-radius:5px;">
-                        SOLICITADO POR ${pr.requested_by_name}
+                        SOLICITADO POR ${escSafe(pr.requested_by_name)}
                     </span>
                     <p style="font-size:12px;font-weight:900;color:#0F172A;text-transform:uppercase;margin:5px 0 2px;line-height:1.3;word-break:break-word;">
-                        ${pr.raw_description}
+                        ${escSafe(pr.raw_description)}
                     </p>
                     <p style="font-size:10px;font-weight:700;color:#475569;margin:0;line-height:1.35;">
-                        NF: <strong>${pr.invoice_number || '-'}</strong> · ${pr.supplier || '-'} · Qtd: <strong>${pr.nf_qty} × ${pr.pack_factor} UN</strong>
+                        NF: <strong>${escSafe(pr.invoice_number || '-')}</strong> · ${escSafe(pr.supplier || '-')} · Qtd: <strong>${pr.nf_qty} × ${pr.pack_factor} UN</strong>
                     </p>
                 </div>
                 <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;">
-                    <button type="button" data-pr-register="${pr.id}" data-pr-ean="${pr.suggested_ean || ''}" data-pr-desc="${pr.raw_description}"
+                    <button type="button" data-pr-register="${pr.id}" data-pr-ean="${escSafe(pr.suggested_ean || '')}" data-pr-desc="${escSafe(pr.raw_description)}"
                         style="background:#124191;color:#FFFFFF;border:none;border-radius:8px;padding:9px 10px;font-size:10px;font-weight:900;text-transform:uppercase;cursor:pointer;">
                         + CADASTRAR PRODUTO
                     </button>
@@ -985,15 +985,15 @@ class KippeApplication {
                     </button>
                 </div>
 
-                <div style="padding:14px;overflow-y:auto;flex:1;min-height:0;display:flex;flex-direction:column;gap:16px;-webkit-overflow-scrolling:touch;">
+                <div id="estoquista-queue-scroll" style="padding:14px;overflow-y:auto;flex:1;min-height:0;display:flex;flex-direction:column;gap:16px;-webkit-overflow-scrolling:touch;">
                     ${isEstoquistaModal ? `
                     <div style="display:flex;flex-direction:column;gap:8px;">
                         <div style="display:flex;justify-content:space-between;align-items:center;">
-                            <h4 style="font-size:10px;font-weight:900;text-transform:uppercase;color:#475569;margin:0;letter-spacing:0.04em;">
+                            <h4 id="estoquista-req-section-title" style="font-size:10px;font-weight:900;text-transform:uppercase;color:#475569;margin:0;letter-spacing:0.04em;">
                                 1. Produtos Novos Solicitados (${reqList.length})
                             </h4>
                         </div>
-                        <div style="display:flex;flex-direction:column;gap:8px;">${prodHtml}</div>
+                        <div id="estoquista-req-list-wrap" style="display:flex;flex-direction:column;gap:8px;">${prodHtml}</div>
                     </div>
 
                     <div style="display:flex;flex-direction:column;gap:8px;">
@@ -1415,16 +1415,120 @@ class KippeApplication {
         });
 
         modal.querySelectorAll('[data-pr-discard]').forEach(btn => {
-            btn.addEventListener('click', async () => {
+            btn.addEventListener('click', () => {
                 const reqId = btn.getAttribute('data-pr-discard');
-                await fetch(`/api/receiving/pending/${reqId}/resolve-product`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    credentials: 'same-origin',
-                    body: JSON.stringify({ action: 'DESCARTADO' })
+                const prObj = reqList.find(x => String(x.id) === String(reqId)) || {};
+
+                document.getElementById('kippe-discard-confirm-modal')?.remove();
+                const confirmOverlay = document.createElement('div');
+                confirmOverlay.id = 'kippe-discard-confirm-modal';
+                confirmOverlay.style.cssText = 'position:fixed;inset:0;z-index:10075;background:rgba(15,23,42,0.78);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;padding:16px;';
+
+                confirmOverlay.innerHTML = `
+                    <div style="background:#FFFFFF;border-radius:16px;width:100%;max-width:380px;overflow:hidden;box-shadow:0 24px 48px rgba(15,23,42,0.45);border:1px solid #E2E8F0;">
+                        <div style="background:#DC2626;color:#FFFFFF;padding:13px 16px;display:flex;justify-content:space-between;align-items:center;">
+                            <div>
+                                <div style="font-size:9px;font-weight:900;text-transform:uppercase;color:#FEE2E2;">CONFIRMAÇÃO DE DESCARTE</div>
+                                <h3 style="font-size:13px;font-weight:900;margin:2px 0 0;text-transform:uppercase;">DESCARTAR SOLICITAÇÃO?</h3>
+                            </div>
+                            <button type="button" id="close-discard-confirm-btn" style="background:rgba(255,255,255,0.2);border:none;color:#FFFFFF;width:30px;height:30px;border-radius:8px;font-weight:900;cursor:pointer;">✕</button>
+                        </div>
+                        <div style="padding:14px;display:flex;flex-direction:column;gap:12px;">
+                            <div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:10px;padding:10px;">
+                                <p style="font-size:11.5px;font-weight:900;color:#0F172A;margin:0;text-transform:uppercase;line-height:1.3;word-break:break-word;">
+                                    ${escSafe(prObj.raw_description || 'ITEM SOLICITADO')}
+                                </p>
+                                <p style="font-size:10px;font-weight:700;color:#64748B;margin:4px 0 0;">
+                                    NF: <strong>${escSafe(prObj.invoice_number || '-')}</strong> · ${escSafe(prObj.supplier || '-')}
+                                </p>
+                                <p style="font-size:10px;font-weight:700;color:#64748B;margin:2px 0 0;">
+                                    Qtd: <strong>${Number(prObj.nf_qty || 1)} × ${Number(prObj.pack_factor || 1)} UN</strong> · Solicitado por ${escSafe(prObj.requested_by_name || 'OPERADOR')}
+                                </p>
+                            </div>
+                            <p style="font-size:11px;font-weight:700;color:#334155;margin:0;line-height:1.4;">
+                                Deseja realmente descartar este item? Ele será removido da fila sem entrar no catálogo.
+                            </p>
+                            <div id="discard-confirm-err" style="display:none;background:#FEF2F2;border:1px solid #FECACA;color:#B91C1C;font-size:10px;font-weight:800;padding:8px;border-radius:8px;"></div>
+                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                                <button type="button" id="cancel-discard-confirm-btn"
+                                    style="background:#F1F5F9;color:#334155;border:1px solid #CBD5E1;border-radius:10px;padding:11px;font-size:10.5px;font-weight:900;text-transform:uppercase;cursor:pointer;">
+                                    CANCELAR
+                                </button>
+                                <button type="button" id="submit-discard-confirm-btn"
+                                    style="background:#DC2626;color:#FFFFFF;border:none;border-radius:10px;padding:11px;font-size:10.5px;font-weight:900;text-transform:uppercase;cursor:pointer;">
+                                    🗑️ DESCARTAR
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                document.body.appendChild(confirmOverlay);
+
+                const closeConfirm = () => confirmOverlay.remove();
+                document.getElementById('close-discard-confirm-btn')?.addEventListener('click', closeConfirm);
+                document.getElementById('cancel-discard-confirm-btn')?.addEventListener('click', closeConfirm);
+                confirmOverlay.addEventListener('click', (e) => {
+                    if (e.target === confirmOverlay) closeConfirm();
                 });
-                modal.remove();
-                this.refreshEstoquistaPendingQueue();
+
+                document.getElementById('submit-discard-confirm-btn')?.addEventListener('click', async (ev) => {
+                    const submitBtn = ev.currentTarget;
+                    const errBox = document.getElementById('discard-confirm-err');
+                    submitBtn.disabled = true;
+                    submitBtn.textContent = 'DESCARTANDO...';
+
+                    try {
+                        const r = await fetch(`/api/receiving/pending/${reqId}/resolve-product`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            credentials: 'same-origin',
+                            body: JSON.stringify({ action: 'DESCARTADO' })
+                        });
+                        if (!r.ok) {
+                            const out = await r.json().catch(() => ({}));
+                            if (errBox) {
+                                errBox.textContent = out.error || 'Falha ao descartar solicitação.';
+                                errBox.style.display = 'block';
+                            }
+                            submitBtn.disabled = false;
+                            submitBtn.textContent = '🗑️ DESCARTAR';
+                            return;
+                        }
+
+                        const scrollBox = modal.querySelector('#estoquista-queue-scroll');
+                        const savedScrollTop = scrollBox ? scrollBox.scrollTop : 0;
+
+                        closeConfirm();
+
+                        const cardEl = modal.querySelector(`[data-pr-card="${reqId}"]`);
+                        if (cardEl) cardEl.remove();
+
+                        const wrapEl = modal.querySelector('#estoquista-req-list-wrap');
+                        const remainingCount = wrapEl ? wrapEl.querySelectorAll('[data-pr-card]').length : 0;
+                        const titleEl = modal.querySelector('#estoquista-req-section-title');
+                        if (titleEl) {
+                            titleEl.textContent = `1. Produtos Novos Solicitados (${remainingCount})`;
+                        }
+                        if (wrapEl && remainingCount === 0) {
+                            wrapEl.innerHTML = '<div style="background:#F8FAFC;border:1px dashed #CBD5E1;border-radius:10px;padding:12px;text-align:center;font-size:11px;font-weight:700;color:#64748B;">Nenhum produto novo pendente.</div>';
+                        }
+
+                        if (scrollBox) {
+                            requestAnimationFrame(() => {
+                                scrollBox.scrollTop = savedScrollTop;
+                            });
+                        }
+
+                        this.refreshEstoquistaPendingQueue();
+                    } catch (err) {
+                        if (errBox) {
+                            errBox.textContent = 'Erro de rede: ' + (err.message || err);
+                            errBox.style.display = 'block';
+                        }
+                        submitBtn.disabled = false;
+                        submitBtn.textContent = '🗑️ DESCARTAR';
+                    }
+                });
             });
         });
 
