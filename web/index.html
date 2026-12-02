@@ -1226,29 +1226,44 @@ if ('serviceWorker' in navigator) {
                     </div>
                 </div>
 
-                <div class="grid grid-cols-3 gap-2 mt-4 text-center text-[10px] font-bold">
-                    <div class="bg-blue-50 p-2 rounded text-blue-800">
-                        <div class="text-lg" id="conf-progress-ok">0</div>OK
-                    </div>
-                    <div class="bg-yellow-50 p-2 rounded text-yellow-800">
-                        <div class="text-lg" id="conf-progress-pending">0</div>PENDENTE
-                    </div>
-                    <div class="bg-red-50 p-2 rounded text-red-800">
-                        <div class="text-lg" id="conf-progress-div">0</div>DIVERG.
-                    </div>
+            </div>
+
+            <div id="conf-sticky-omnibox" class="sticky top-14 z-30 bg-white/95 backdrop-blur-sm p-3 rounded-xl shadow-md border border-blue-100">
+                <div class="grid grid-cols-3 gap-2 text-center text-[10px] font-bold">
+                    <button type="button" id="conf-filter-ok" data-status-filter="ok" class="bg-blue-50 p-2 rounded text-blue-800 border border-transparent transition active:scale-95">
+                        <div class="text-lg leading-tight" id="conf-progress-ok">0</div>OK
+                    </button>
+                    <button type="button" id="conf-filter-pending" data-status-filter="pending" class="bg-yellow-50 p-2 rounded text-yellow-800 border border-transparent transition active:scale-95">
+                        <div class="text-lg leading-tight" id="conf-progress-pending">0</div>PENDENTE
+                    </button>
+                    <button type="button" id="conf-filter-div" data-status-filter="div" class="bg-red-50 p-2 rounded text-red-800 border border-transparent transition active:scale-95">
+                        <div class="text-lg leading-tight" id="conf-progress-div">0</div>DIVERG.
+                    </button>
                 </div>
 
-                <div class="mt-3">
-                    <label class="block text-[9px] font-black text-gray-500 mb-1 tracking-widest">BIPAR OU DIGITAR EAN/SKU</label>
-                    <div class="flex gap-2">
-                        <input type="text" id="conf-scan-input" placeholder="EAN ou SKU..." autocomplete="off" class="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2.5 text-sm font-mono font-bold outline-none">
-                        <button type="button" id="conf-scan-btn" class="bg-kippe-blue text-white px-4 rounded-lg font-bold text-xs">BIPAR</button>
+                <div class="mt-2.5">
+                    <div class="flex items-center justify-between mb-1">
+                        <label for="conf-scan-input" class="block text-[9px] font-black text-gray-500 tracking-widest uppercase">BIPAR EAN/SKU OU FILTRAR PRODUTO</label>
+                        <button type="button" id="conf-filter-reset" class="hidden text-[9px] font-black text-[#124191] uppercase underline">Mostrar todos</button>
+                    </div>
+                    <div class="flex gap-2 items-center">
+                        <div class="relative flex-1 min-w-0">
+                            <input type="text" id="conf-scan-input" placeholder="Bipar código ou digitar nome..." autocomplete="off" class="w-full bg-gray-50 border border-gray-200 focus:border-[#124191] focus:bg-white rounded-lg pl-3 pr-8 py-2.5 text-sm font-bold outline-none">
+                            <button type="button" id="conf-scan-clear" aria-label="Limpar busca" class="hidden absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-gray-200 text-gray-600 font-black text-xs flex items-center justify-center">×</button>
+                        </div>
+                        <button type="button" id="conf-scan-btn" class="bg-kippe-blue text-white px-4 py-2.5 rounded-lg font-bold text-xs shrink-0">BIPAR</button>
+                    </div>
+                    <div id="conf-omnibox-status" class="hidden mt-1.5 text-[10px] font-bold text-[#124191] flex items-center justify-between">
+                        <span id="conf-omnibox-status-text"></span>
                     </div>
                 </div>
             </div>
 
             <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-l-kippe-red">
-                <h3 class="text-sm font-black text-gray-800 uppercase mb-2">Itens da Conferência</h3>
+                <div class="flex items-center justify-between gap-2 mb-2">
+                    <h3 class="text-sm font-black text-gray-800 uppercase">Itens da Conferência</h3>
+                    <span id="conf-list-subtitle" class="text-[10px] font-bold text-gray-400 uppercase"></span>
+                </div>
                 <div id="conf-items-list" class="space-y-2">
                     <p class="text-xs text-gray-400 text-center py-4">Nenhum item. Toque em "+ ITEM" ou bipe um código.</p>
                 </div>
@@ -2506,7 +2521,7 @@ if ('serviceWorker' in navigator) {
         </button>
     </nav>
 
-    <script src="/web/js/features/conference.js?v=28" type="module"></script>
+    <script src="/web/js/features/conference.js?v=29" type="module"></script>
     <script src="/web/js/features/validity.js?v=2" type="module"></script>
     <script src="/web/js/app.js?v=sprint14_dedup_guard" type="module"></script>
     <script src="/web/js/product_search.js?v=canonical_1" type="module"></script>

@@ -21,6 +21,29 @@ if (typeof document !== 'undefined' && !document.getElementById('kippe-spin-css'
     invoices: [],
     items: [],
   };
+    let activeStatusFilter = 'all';
+    let searchFilterText = '';
+
+    function resetSearchFilter(clearInput = true) {
+      searchFilterText = '';
+      if (clearInput) {
+        const inp = document.getElementById('conf-scan-input');
+        if (inp) inp.value = '';
+      }
+      document.getElementById('conf-scan-clear')?.classList.add('hidden');
+    }
+
+    function isScanCodeQuery(rawVal) {
+      const trimmed = String(rawVal || '').trim();
+      if (!trimmed) return false;
+      const upper = trimmed.toUpperCase();
+      if (/^\d{4,}$/.test(trimmed) || /^SKU[-_0-9A-Z]+$/.test(upper)) return true;
+      const digitsOnly = trimmed.replace(/\D+/g, '');
+      return state.items.some(it =>
+        String(it.sku || '').toUpperCase() === upper ||
+        (digitsOnly.length >= 4 && String(it.ean || '').replace(/\D+/g, '') === digitsOnly)
+      );
+    }
 
   function extractPackFromText(txt) {
     const m = String(txt || '').toUpperCase().match(/\b(\d{1,3})\s*[Xx]\s*\d+(?:[.,]\d+)?\s*(?:G|GR|KG|ML|L|UN|M)\b/);
@@ -522,26 +545,120 @@ if (typeof document !== 'undefined' && !document.getElementById('kippe-spin-css'
     if (invoiceInput) invoiceInput.value = state.invoice_number || '';
     if (typeof renderAttachedInvoicesBanner === 'function') renderAttachedInvoicesBanner();
 
-    const list = document.getElementById('conf-items-list');
-    if (list) {
-      list.innerHTML = '';
-      if (state.items.length === 0) {
-        list.innerHTML = '<p class="text-xs text-gray-400 text-center py-4">Nenhum item. Toque em "+ ITEM" ou bipe um código.</p>';
-      } else {
-        state.items.forEach((item, i) => list.appendChild(renderItem(item, i)));
+          const dockEl = document.getElementById('conf-sticky-omnibox');
+      const topHdr = document.querySelector('header');
+      if (dockEl && topHdr && topHdr.offsetHeight > 0) {
+        dockEl.style.top = `${topHdr.offsetHeight}px`;
       }
-    }
 
-    const counts = { ok: 0, pending: 0, div: 0 };
-    state.items.forEach(it => counts[itemStatus(it)]++);
+      if (state.items.length === 0) {
+        activeStatusFilter = 'all';
+      }
 
-    const okEl = document.getElementById('conf-progress-ok');
-    const pendEl = document.getElementById('conf-progress-pending');
-    const divEl = document.getElementById('conf-progress-div');
+      const counts = { ok: 0, pending: 0, div: 0 };
+      state.items.forEach(it => counts[itemStatus(it)]++);
 
-    if (okEl) okEl.textContent = counts.ok;
-    if (pendEl) pendEl.textContent = counts.pending;
-    if (divEl) divEl.textContent = counts.div;
+      const okEl = document.getElementById('conf-progress-ok');
+      const pendEl = document.getElementById('conf-progress-pending');
+      const divEl = document.getElementById('conf-progress-div');
+
+      if (okEl) okEl.textContent = counts.ok;
+      if (pendEl) pendEl.textContent = counts.pending;
+      if (divEl) divEl.textContent = counts.div;
+
+      const filterBtns = [
+        { id: 'conf-filter-ok', key: 'ok', ring: 'ring-2 ring-blue-600 border-blue-400' },
+        { id: 'conf-filter-pending', key: 'pending', ring: 'ring-2 ring-yellow-500 border-yellow-400' },
+        { id: 'conf-filter-div', key: 'div', ring: 'ring-2 ring-red-600 border-red-400' },
+      ];
+      filterBtns.forEach(({ id, key, ring }) => {
+        const b = document.getElementById(id);
+        if (!b) return;
+        ring.split(' ').forEach(cls => b.classList.remove(cls));
+        if (activeStatusFilter === key) {
+          ring.split(' ').forEach(cls => b.classList.add(cls));
+        }
+      });
+
+      const resetBtn = document.getElementById('conf-filter-reset');
+      const clearBtn = document.getElementById('conf-scan-clear');
+      const statusBox = document.getElementById('conf-omnibox-status');
+      const statusTxt = document.getElementById('conf-omnibox-status-text');
+      const subtitleEl = document.getElementById('conf-list-subtitle');
+
+      const rawQuery = String(searchFilterText || '').trim();
+      const normQuery = normalizeDesc(rawQuery);
+      const queryTokens = normQuery ? normQuery.split(' ').filter(Boolean) : [];
+      const hasSearch = queryTokens.length > 0;
+      const hasStatus = activeStatusFilter !== 'all';
+
+      if (clearBtn) clearBtn.classList.toggle('hidden', rawQuery.length === 0);
+      if (resetBtn) resetBtn.classList.toggle('hidden', !(hasSearch || hasStatus));
+
+      const indexed = state.items.map((item, origIndex) => ({
+        item,
+        origIndex,
+        st: itemStatus(item),
+      }));
+
+      // Pendentes e divergentes ficam no topo; itens OK descem automaticamente
+      indexed.sort((a, b) => {
+        const rank = (x) => (x.st === 'ok' ? 1 : 0);
+        const diff = rank(a) - rank(b);
+        return diff !== 0 ? diff : (a.origIndex - b.origIndex);
+      });
+
+      const filtered = indexed.filter(({ item, st }) => {
+        if (hasStatus && st !== activeStatusFilter) return false;
+        if (hasSearch) {
+          const hay = normalizeDesc(
+            `${item.name || ''} ${item.raw_ocr_name || ''} ${item.catalog_name || ''} ${item.sku || ''} ${item.ean || ''}`
+          );
+          const digitsOnly = rawQuery.replace(/\D+/g, '');
+          const eanDigits = String(item.ean || '').replace(/\D+/g, '');
+          const matchesTokens = queryTokens.every(tok => hay.includes(tok));
+          const matchesDigits = digitsOnly.length >= 3 && eanDigits.includes(digitsOnly);
+          if (!matchesTokens && !matchesDigits) return false;
+        }
+        return true;
+      });
+
+      if (statusBox && statusTxt) {
+        if (hasSearch || hasStatus) {
+          const labels = { ok: 'OK', pending: 'PENDENTES', div: 'DIVERGENTES' };
+          const parts = [];
+          if (hasStatus) parts.push(`Filtro: ${labels[activeStatusFilter] || activeStatusFilter}`);
+          if (hasSearch) parts.push(`Busca: "${rawQuery.toUpperCase()}"`);
+          statusTxt.textContent = `${parts.join(' · ')} (${filtered.length} de ${state.items.length} itens)`;
+          statusBox.classList.remove('hidden');
+        } else {
+          statusBox.classList.add('hidden');
+        }
+      }
+
+      if (subtitleEl) {
+        subtitleEl.textContent = state.items.length > 0
+          ? `${filtered.length}/${state.items.length} itens`
+          : '';
+      }
+
+      const list = document.getElementById('conf-items-list');
+      if (list) {
+        list.innerHTML = '';
+        if (state.items.length === 0) {
+          list.innerHTML = '<p class="text-xs text-gray-400 text-center py-4">Nenhum item. Toque em "+ ITEM" ou bipe um código.</p>';
+        } else if (filtered.length === 0) {
+          list.innerHTML = '<p class="text-xs text-gray-500 font-bold text-center py-5">Nenhum item encontrado com esse filtro. Toque em "Mostrar todos" acima.</p>';
+        } else {
+          filtered.forEach(({ item, origIndex }) => {
+            const card = renderItem(item, origIndex);
+            if (hasSearch) {
+              card.classList.add('ring-2', 'ring-[#124191]', 'bg-blue-50/30');
+            }
+            list.appendChild(card);
+          });
+        }
+      }
 
     const btn = document.getElementById('btn-conference-finalize');
     if (btn) {
@@ -2621,22 +2738,81 @@ ${unlinkedItems.length} item(ns) sem cadastro foram encaminhados automaticamente
       scanBtnEl.before(camScanBtn);
     }
 
-    document.getElementById('conf-scan-btn')?.addEventListener('click', () => {
-      const input = document.getElementById('conf-scan-input');
-      if (input) {
-        scan(input.value);
-        input.value = '';
-        input.focus();
+        ['conf-filter-ok', 'conf-filter-pending', 'conf-filter-div'].forEach((btnId) => {
+      document.getElementById(btnId)?.addEventListener('click', () => {
+        const key = document.getElementById(btnId)?.dataset?.statusFilter || 'all';
+        activeStatusFilter = (activeStatusFilter === key) ? 'all' : key;
+        render();
+      });
+    });
+
+    document.getElementById('conf-filter-reset')?.addEventListener('click', () => {
+      activeStatusFilter = 'all';
+      resetSearchFilter(true);
+      render();
+    });
+
+    document.getElementById('conf-scan-clear')?.addEventListener('click', () => {
+      resetSearchFilter(true);
+      render();
+      document.getElementById('conf-scan-input')?.focus();
+    });
+
+    document.getElementById('conf-scan-input')?.addEventListener('input', (e) => {
+      searchFilterText = e.target.value || '';
+      render();
+    });
+
+    const handleOmniboxSubmit = (inputEl, refocus = false) => {
+      if (!inputEl) return;
+      const val = String(inputEl.value || '').trim();
+      if (!val) return;
+      if (isScanCodeQuery(val)) {
+        resetSearchFilter(true);
+        scan(val);
+        if (refocus) inputEl.focus();
+      } else {
+        searchFilterText = val;
+        render();
+        inputEl.blur();
       }
+    };
+
+    document.getElementById('conf-scan-btn')?.addEventListener('click', () => {
+      handleOmniboxSubmit(document.getElementById('conf-scan-input'), true);
     });
 
     document.getElementById('conf-scan-input')?.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
-        scan(e.target.value);
-        e.target.value = '';
+        handleOmniboxSubmit(e.target, false);
+      } else if (e.key === 'Escape') {
+        resetSearchFilter(true);
+        render();
       }
     });
+
+    if (!document.getElementById('conf-jump-omnibox-pill')) {
+      const jumpPill = document.createElement('button');
+      jumpPill.type = 'button';
+      jumpPill.id = 'conf-jump-omnibox-pill';
+      jumpPill.className = 'hidden fixed z-40 bg-[#124191] text-white text-[11px] font-black uppercase tracking-wider px-4 py-2 rounded-full shadow-lg border border-blue-300/40 active:scale-95';
+      jumpPill.style.cssText = 'bottom:78px;left:50%;transform:translateX(-50%);';
+      jumpPill.textContent = '🔍 Filtrar / Bipar';
+      jumpPill.addEventListener('click', () => {
+        const dock = document.getElementById('conf-sticky-omnibox');
+        const inp = document.getElementById('conf-scan-input');
+        dock?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        setTimeout(() => inp?.focus(), 180);
+      });
+      document.body.appendChild(jumpPill);
+
+      window.addEventListener('scroll', () => {
+        const confSec = document.getElementById('view-conference') || document.getElementById('conf-sticky-omnibox')?.closest('section');
+        const isVisible = confSec && !confSec.classList.contains('hidden') && confSec.offsetParent !== null;
+        jumpPill.classList.toggle('hidden', !(isVisible && window.scrollY > 260));
+      }, { passive: true });
+    }
 
     document.getElementById('btn-conference-finalize')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget;
