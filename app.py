@@ -2834,6 +2834,45 @@ SHARE_TMP_DIR = Path(tempfile.gettempdir()) / "kippe_shares"
 SHARE_TMP_DIR.mkdir(parents=True, exist_ok=True)
 
 
+def _sanitize_invoice_item_description(raw_desc: str, raw_ean: str = "") -> tuple[str, str]:
+    """Remove metadados fiscais/adicionais (EAN=..., MODBCST=..., VICMSST=..., CEST, FCI, etc.) e extrai EAN."""
+    text = str(raw_desc or "").strip().upper()
+    ean_digits = re.sub(r'\D', '', str(raw_ean or ""))
+    if not (8 <= len(ean_digits) <= 14):
+        ean_digits = ""
+
+    if not text:
+        return "", ean_digits
+
+    if not ean_digits:
+        m_ean = re.search(r'\b(?:EAN|GTIN|COD\.?\s*BARRAS|BARRAS)\s*[:=\-]?\s*(\d{8,14})\b', text)
+        if m_ean:
+            ean_digits = m_ean.group(1)
+
+    # Normaliza quebras de linha e espaços
+    text = re.sub(r'[\r\n\t]+', ' ', text)
+
+    # Corta blocos fiscais/tributários/adicionais que costumam vir abaixo do nome do item na DANFE
+    cut_patterns = [
+        r'\s*[\(\[\-]?\s*\b(?:EAN|GTIN|COD\.?\s*BARRAS|BARRAS)\s*[:=\-]\s*\d{6,14}\b.*$',
+        r'\s+\b(?:MODBCST|MODBC|PREDBCST|PREDBC|VICMSST|VICMS|PICMSST|PICMS|PMVAST|MVAST|VBCST|VBC|VFCPST|VFCP|PFCPST|PFCP|VUNTRIB|QTRIB|UTRIB|VIPI|PIPI|VPIS|PPIS|VCOFINS|PCOFINS)\s*[:=\-].*$',
+        r'\s+\b(?:CEST|FCI|NCM|CFOP|CSOSN|CST)\s*[:=\-]\s*[A-Z0-9.,/\-]+.*$',
+        r'\s+\b(?:INF\.?\s*ADIC(?:IONAIS)?|DADOS\s+ADICIONAIS|TRIB\.?\s*APROX|VALOR\s+APROX|FONTE\s+IBPT)\b.*$',
+    ]
+    for pat in cut_patterns:
+        text = re.sub(pat, '', text, flags=re.IGNORECASE).strip()
+
+    # Remove pares chave=valor residuais de tributos ou rastreabilidade isolada
+    text = re.sub(
+        r'\b(?:EAN|GTIN|CEST|FCI|NCM|CFOP|CSOSN|CST|ORIG(?:EM)?|MODBCST|MODBC|PREDBCST|PREDBC|VICMSST|VICMS|PICMSST|PICMS|PMVAST|MVAST|VBCST|VBC|VFCPST|VFCP|PFCPST|PFCP|VIPI|PIPI|VPIS|PPIS|VCOFINS|PCOFINS|LOTE|FAB(?:RICACAO)?|VAL(?:IDADE)?|VENC(?:IMENTO)?)\s*[:=\-]\s*(?:R\$\s*)?[A-Z0-9.,/%\-]+',
+        '',
+        text,
+        flags=re.IGNORECASE,
+    )
+    text = re.sub(r'\s{2,}', ' ', text).strip(' -;:,|')
+    return text, ean_digits
+
+
 def _normalize_ocr_json_payload(parsed):
     if isinstance(parsed, dict):
         return parsed
@@ -2891,8 +2930,11 @@ def _call_gemini_fast(
         "- Cada linha da tabela tem colunas como: CÓD | DESCRIÇÃO | NCM | CST | CFOP | UN | QUANT. | V.UNIT | V.TOTAL.\n"
         "- NUNCA misture a quantidade, unidade ou embalagem de uma linha com a linha de cima ou de baixo.\n"
         "- Confira mentalmente se QUANT. × V.UNIT ≈ V.TOTAL da mesma linha.\n"
-        "- 'description': Copie a descrição INTEIRA da coluna DESCRIÇÃO desde a PRIMEIRA letra até a última (NUNCA corte o início como 'IOGURTE', 'IOG.', 'LEITE', 'QUEIJO'), MANTENDO OBRIGATORIAMENTE gramatura, volume e multiplicador de caixa "
-        "(ex: 'MILHO CONSERVA 24X170G LATA STELLA DORO', 'BACON PALETA COM PELE FREE CARNE APX.11KG COD.251').\n"
+        "- 'description': Copie SOMENTE o nome/descrição comercial principal do produto desde a PRIMEIRA letra (NUNCA corte o início como 'IOGURTE', 'IOG.', 'LEITE', 'QUEIJO'), MANTENDO OBRIGATORIAMENTE gramatura, volume e multiplicador de caixa "
+        "(ex: 'BB PECCIN TRENTO 16X29GR CARAMELO', 'MILHO CONSERVA 24X170G LATA STELLA DORO', 'BACON PALETA COM PELE FREE CARNE APX.11KG COD.251'). "
+        "IGNORE COMPLETAMENTE informações fiscais, tributárias ou adicionais impressas abaixo do nome do produto na linha da DANFE "
+        "(como 'EAN=...', 'GTIN=...', 'CEST=...', 'FCI=...', 'MODBCST=...', 'PREDBCST=...', 'VICMSST=...', 'PMVAST=...', 'PIS/COFINS', 'IBPT', 'LOTE:', 'VAL:').\n"
+        "- 'ean': Se houver código de barras/EAN/GTIN (8 a 14 dígitos) junto ao item ou abaixo da descrição (ex: 'EAN=7896306625473'), extraia apenas os dígitos nesse campo (caso contrário, '').\n"
         "- 'unit': Sigla exata da coluna UN / UNID daquela linha (ex: 'KG', 'CX', 'FD', 'UN', 'PCT', 'LT').\n"
         "- ORTOGRAFIA EM PORTUGUÊS: Leia cada letra com atenção redobrada para não trocar vogais ou consoantes de marcas e produtos brasileiros (ex: 'RICOKO', 'BISCOITO', 'MACARRAO', 'IOGURTE').\n"
         "- ORIENTAÇÃO DA IMAGEM: A foto pode estar em retrato ou paisagem (rotacionada 90°/180°/270°). Leia seguindo o alinhamento real das colunas da tabela.\n"
@@ -2906,7 +2948,7 @@ def _call_gemini_fast(
         "- 'supplier': Nome do FORNECEDOR / EMITENTE no topo da nota.\n"
         "- 'invoice_number': Número da NF-e / DANFE próximo a 'Nº' e 'SÉRIE' (apenas dígitos, sem CEP/telefone/página).\n\n"
         "Retorne SOMENTE JSON válido: "
-        '{"supplier": "NOME DO FORNECEDOR", "invoice_number": "123456", "items": [{"description": "DESCRICAO COMPLETA", "unit": "UN", "quantity": 1, "aux_volumes": 0, "pack_factor": 1}]}'
+        '{"supplier": "NOME DO FORNECEDOR", "invoice_number": "123456", "items": [{"description": "DESCRICAO DO PRODUTO", "ean": "", "unit": "UN", "quantity": 1, "aux_volumes": 0, "pack_factor": 1}]}'
     )
 
     attempts = [
@@ -3621,7 +3663,10 @@ def _iter_invoice_ocr(file_bytes: bytes, filename: str = "", mimetype: str = "")
         for it in all_raw_items:
             if not isinstance(it, dict):
                 continue
-            desc = str(it.get("description") or "").strip().upper()
+            desc, item_ean = _sanitize_invoice_item_description(
+                it.get("description") or "",
+                it.get("ean") or "",
+            )
             if not desc:
                 continue
             raw_unit = str(it.get("unit") or "UN").strip().upper()
@@ -3649,6 +3694,7 @@ def _iter_invoice_ocr(file_bytes: bytes, filename: str = "", mimetype: str = "")
                     box_qty = 1
                 clean_items.append({
                     "description": desc,
+                    "ean": item_ean,
                     "unit": "KG",
                     "weight_kg": weight_kg,
                     "quantity": kg_qty,
@@ -3663,6 +3709,7 @@ def _iter_invoice_ocr(file_bytes: bytes, filename: str = "", mimetype: str = "")
                         pf = max(1, int(m_pack.group(1)))
                 clean_items.append({
                     "description": desc,
+                    "ean": item_ean,
                     "unit": raw_unit or "UN",
                     "weight_kg": 0,
                     "quantity": qty,
@@ -3743,7 +3790,10 @@ def _iter_invoice_ocr_multi(file_items: list):
         for it in all_raw_items:
             if not isinstance(it, dict):
                 continue
-            desc = str(it.get("description") or "").strip().upper()
+            desc, item_ean = _sanitize_invoice_item_description(
+                it.get("description") or "",
+                it.get("ean") or "",
+            )
             if not desc:
                 continue
             raw_unit = str(it.get("unit") or "UN").strip().upper()
@@ -3761,14 +3811,14 @@ def _iter_invoice_ocr_multi(file_items: list):
                 raw_aux = int(round(float(it.get("aux_volumes") or 0)))
                 apx_box_kg = float(m_apx_kg.group(1).replace(',', '.')) if m_apx_kg else 0
                 box_qty = raw_aux if raw_aux > 0 else (max(1, int(round(weight_kg / apx_box_kg))) if apx_box_kg > 0 else 1)
-                clean_items.append({"description": desc, "unit": "KG", "weight_kg": weight_kg, "quantity": kg_qty, "aux_boxes": box_qty, "pack_factor": 1})
+                clean_items.append({"description": desc, "ean": item_ean, "unit": "KG", "weight_kg": weight_kg, "quantity": kg_qty, "aux_boxes": box_qty, "pack_factor": 1})
             else:
                 qty = max(1, int(round(raw_qty)))
                 if pf == 1:
                     m_pack = re.search(r'\b(\d{1,3})\s*[Xx]\s*\d+(?:[.,]\d+)?\s*(?:G|GR|KG|ML|L|UN|M)\b', desc)
                     if m_pack:
                         pf = max(1, int(m_pack.group(1)))
-                clean_items.append({"description": desc, "unit": raw_unit or "UN", "weight_kg": 0, "quantity": qty, "pack_factor": pf})
+                clean_items.append({"description": desc, "ean": item_ean, "unit": raw_unit or "UN", "weight_kg": 0, "quantity": qty, "pack_factor": pf})
 
         yield {
             "progress": 100,
