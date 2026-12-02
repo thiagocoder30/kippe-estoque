@@ -942,8 +942,16 @@ class KippeApplication {
                                 </div>
                                 <div style="min-width:0;">
                                     <label style="display:block;font-size:8.5px;font-weight:900;color:#64748B;text-transform:uppercase;margin-bottom:3px;">VALIDADE</label>
-                                    <input type="date" data-cf-exp="${cf.id}:${idx}" value="${it.expiration_date || ''}"
-                                        style="width:100%;height:36px;box-sizing:border-box;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:7px;padding:0 8px;font-size:11px;font-weight:800;color:#0F172A;outline:none;">
+                                    <div style="display:flex;align-items:center;gap:4px;">
+                                        <input type="${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? 'text' : 'date'}" data-cf-exp="${cf.id}:${idx}" value="${it.expiration_date || ''}" ${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? 'readonly' : ''}
+                                            style="flex:1;min-width:0;height:36px;box-sizing:border-box;background:${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#EEF2FF' : '#F8FAFC'};border:1px solid ${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#818CF8' : '#CBD5E1'};border-radius:7px;padding:0 6px;font-size:${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '9.5px' : '11px'};font-weight:900;color:${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#3730A3' : '#0F172A'};outline:none;">
+                                        <button type="button" data-cf-exp-indet="${cf.id}:${idx}"
+                                            onclick="window.kippeToggleIndeterminateInput && window.kippeToggleIndeterminateInput(this.previousElementSibling, this)"
+                                            title="Marcar validade indeterminada"
+                                            style="flex-shrink:0;height:36px;padding:0 7px;border-radius:7px;border:1px solid ${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#124191' : '#CBD5E1'};background:${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#124191' : '#F1F5F9'};color:${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#FFFFFF' : '#334155'};font-size:8.5px;font-weight:900;cursor:pointer;">
+                                            INDET.
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -3592,6 +3600,13 @@ class KippeApplication {
                 'text-xs font-black text-gray-500 mt-0.5';
 
             daysElement.textContent = '—';
+            return;
+        }
+
+        if (String(expirationInput.value).trim().toUpperCase() === 'INDETERMINADA') {
+            statusElement.textContent = 'VALIDADE INDETERMINADA';
+            statusElement.className = 'text-xs font-black text-indigo-700 mt-0.5';
+            daysElement.textContent = 'SEM VENCIMENTO';
             return;
         }
 
@@ -9609,3 +9624,104 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 });
+
+
+// [KIPPE-EXP-INDETERMINADA]
+window.kippeSyncIndeterminateVisual = function(inp, btn) {
+    if (!inp) return;
+    const isIndet = String(inp.value || '').trim().toUpperCase() === 'INDETERMINADA';
+    if (isIndet) {
+        inp.type = 'text';
+        inp.value = 'INDETERMINADA';
+        inp.readOnly = true;
+        inp.style.background = '#EEF2FF';
+        inp.style.borderColor = '#818CF8';
+        inp.style.color = '#3730A3';
+        inp.style.fontWeight = '900';
+    } else {
+        if (inp.type !== 'date') inp.type = 'date';
+        inp.readOnly = false;
+        inp.style.background = '';
+        inp.style.borderColor = '';
+        inp.style.color = '';
+    }
+    if (btn) {
+        btn.style.background = isIndet ? '#124191' : '#F1F5F9';
+        btn.style.color = isIndet ? '#FFFFFF' : '#334155';
+        btn.style.borderColor = isIndet ? '#124191' : '#CBD5E1';
+    }
+};
+
+window.kippeToggleIndeterminateInput = function(inp, btn) {
+    if (!inp) return;
+    const isIndet = String(inp.value || '').trim().toUpperCase() === 'INDETERMINADA';
+    if (isIndet) {
+        inp.type = 'date';
+        inp.readOnly = false;
+        inp.value = '';
+    } else {
+        inp.type = 'text';
+        inp.value = 'INDETERMINADA';
+        inp.readOnly = true;
+    }
+    window.kippeSyncIndeterminateVisual(inp, btn);
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    inp.dispatchEvent(new Event('change', { bubbles: true }));
+};
+
+window.kippeToggleIndeterminateExp = function(inputId, btn) {
+    const inp = document.getElementById(inputId);
+    const resolvedBtn = btn || document.querySelector(`[data-indet-target="${inputId}"]`);
+    window.kippeToggleIndeterminateInput(inp, resolvedBtn);
+};
+
+(function attachKippeIndeterminateObserver() {
+    const enhanceDateInputs = (root) => {
+        if (!root || !root.querySelectorAll) return;
+        root.querySelectorAll('input[type="date"]').forEach((inp) => {
+            if (inp.dataset.kippeIndetEnhanced === '1') return;
+            const idLower = (inp.id || '').toLowerCase();
+            if (idLower.includes('manufactur') || idLower.includes('historical') || idLower.includes('filter') || idLower.includes('from') || idLower.includes('to')) {
+                return;
+            }
+            const parent = inp.parentElement;
+            if (!parent || parent.querySelector('[data-indet-target], [data-cf-exp-indet], [data-auto-indet]')) {
+                inp.dataset.kippeIndetEnhanced = '1';
+                return;
+            }
+            inp.dataset.kippeIndetEnhanced = '1';
+            const wrap = document.createElement('div');
+            wrap.style.cssText = 'display:flex;align-items:center;gap:4px;width:100%;';
+            parent.insertBefore(wrap, inp);
+            wrap.appendChild(inp);
+            inp.style.flex = '1';
+            inp.style.minWidth = '0';
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.setAttribute('data-auto-indet', '1');
+            btn.textContent = 'INDET.';
+            btn.title = 'Marcar validade indeterminada';
+            btn.style.cssText = 'flex-shrink:0;height:36px;padding:0 7px;border-radius:7px;border:1px solid #CBD5E1;background:#F1F5F9;color:#334155;font-size:8.5px;font-weight:900;cursor:pointer;';
+            btn.addEventListener('click', () => window.kippeToggleIndeterminateInput(inp, btn));
+            wrap.appendChild(btn);
+        });
+    };
+    document.addEventListener('DOMContentLoaded', () => {
+        enhanceDateInputs(document.body);
+        ['rec-expiration', 'existing-stock-expiration'].forEach((id) => {
+            const inp = document.getElementById(id);
+            const btn = document.querySelector(`[data-indet-target="${id}"]`);
+            if (!inp) return;
+            inp.addEventListener('change', () => window.kippeSyncIndeterminateVisual(inp, btn));
+            inp.addEventListener('input', () => window.kippeSyncIndeterminateVisual(inp, btn));
+        });
+        const obs = new MutationObserver((mutations) => {
+            for (const m of mutations) {
+                for (const node of m.addedNodes) {
+                    if (node.nodeType === 1) enhanceDateInputs(node);
+                }
+            }
+        });
+        obs.observe(document.body, { childList: true, subtree: true });
+    });
+})();

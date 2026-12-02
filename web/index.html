@@ -1672,11 +1672,20 @@ if ('serviceWorker' in navigator) {
                                 VALIDADE *
                             </label>
 
-                            <input
-                                id="existing-stock-expiration"
-                                type="date"
-                                class="w-full border rounded p-2 text-sm font-bold bg-white mt-1"
-                            >
+                            <div class="flex items-center gap-1.5 mt-1">
+                                <input
+                                    id="existing-stock-expiration"
+                                    type="date"
+                                    class="flex-1 min-w-0 border rounded p-2 text-sm font-bold bg-white"
+                                >
+                                <button
+                                    type="button"
+                                    data-indet-target="existing-stock-expiration"
+                                    onclick="window.kippeToggleIndeterminateExp && window.kippeToggleIndeterminateExp('existing-stock-expiration', this)"
+                                    title="Marcar validade indeterminada"
+                                    class="shrink-0 px-2 py-2 rounded border border-slate-300 bg-slate-100 text-slate-700 text-[9px] font-black uppercase tracking-tight active:scale-95"
+                                >INDET.</button>
+                            </div>
                         </div>
 
                         <div>
@@ -2091,11 +2100,20 @@ if ('serviceWorker' in navigator) {
                                 VALIDADE
                             </label>
 
-                            <input
-                                type="date"
-                                id="rec-expiration"
-                                class="w-full border border-gray-300 rounded-lg px-2 py-2 text-sm font-bold mt-1"
-                            >
+                            <div class="flex items-center gap-1.5 mt-1">
+                                <input
+                                    type="date"
+                                    id="rec-expiration"
+                                    class="flex-1 min-w-0 border border-gray-300 rounded-lg px-2 py-2 text-sm font-bold"
+                                >
+                                <button
+                                    type="button"
+                                    data-indet-target="rec-expiration"
+                                    onclick="window.kippeToggleIndeterminateExp && window.kippeToggleIndeterminateExp('rec-expiration', this)"
+                                    title="Marcar validade indeterminada (destilados, vinhos, etc.)"
+                                    class="shrink-0 px-2 py-2 rounded-lg border border-slate-300 bg-slate-100 text-slate-700 text-[9px] font-black uppercase tracking-tight active:scale-95"
+                                >INDET.</button>
+                            </div>
                         </div>
                     </div>
 
@@ -2490,7 +2508,7 @@ if ('serviceWorker' in navigator) {
 
     <script src="/web/js/features/conference.js?v=27" type="module"></script>
     <script src="/web/js/features/validity.js?v=2" type="module"></script>
-    <script src="/web/js/app.js?v=sprint12_qc_numeric_upper" type="module"></script>
+    <script src="/web/js/app.js?v=sprint13_exp_indeterminada" type="module"></script>
     <script src="/web/js/product_search.js?v=canonical_1" type="module"></script>
 
     <!-- NF-001J.10 — CONFERÊNCIA E RECEBIMENTO CERTIFICADO -->

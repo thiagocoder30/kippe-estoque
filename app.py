@@ -559,7 +559,7 @@ def export_management_csv_api(report_type: str):
                     (p.quantity - p.reserved_quantity) AS qty_available,
                     p.status AS status,
                     COUNT(CASE WHEN b.quantity > 0 THEN 1 END) AS active_batches,
-                    MIN(CASE WHEN b.quantity > 0 THEN NULLIF(b.expiration_date, '') END) AS next_exp
+                    MIN(CASE WHEN b.quantity > 0 AND UPPER(COALESCE(b.expiration_date, '')) NOT IN ('INDETERMINADA', 'INDETERMINADO') THEN NULLIF(b.expiration_date, '') END) AS next_exp
                 FROM products p
                 LEFT JOIN categories c ON c.id = p.category_id
                 LEFT JOIN batches b ON b.product_id = p.id
@@ -596,7 +596,7 @@ def export_management_csv_api(report_type: str):
                 LEFT JOIN products p ON p.id = b.product_id
                 WHERE b.quantity > 0
                 ORDER BY
-                    CASE WHEN COALESCE(b.expiration_date, '') = '' THEN 1 ELSE 0 END ASC,
+                    CASE WHEN COALESCE(b.expiration_date, '') = '' OR UPPER(b.expiration_date) IN ('INDETERMINADA', 'INDETERMINADO') THEN 1 ELSE 0 END ASC,
                     b.expiration_date ASC,
                     product_name ASC
                 '''
@@ -606,7 +606,9 @@ def export_management_csv_api(report_type: str):
                 exp_str = str(r['expiration_date'] or '').strip()
                 days_str = ''
                 risk_label = 'SEM_VALIDADE'
-                if exp_str:
+                if exp_str.upper() in ('INDETERMINADA', 'INDETERMINADO'):
+                    risk_label = 'INDETERMINADA'
+                elif exp_str:
                     try:
                         exp_dt = date.fromisoformat(exp_str[:10])
                         diff = (exp_dt - today).days

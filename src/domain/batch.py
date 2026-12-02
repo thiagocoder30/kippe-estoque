@@ -36,10 +36,14 @@ class Batch:
         if self.cost_per_unit < 0:
             raise ValueError("O custo unitário financeiro não pode ser negativo.")
             
-        try:
-            datetime.strptime(self.expiration_date, "%Y-%m-%d")
-        except ValueError:
-            raise ValueError("Formato de data inválido")
+        exp_norm = str(self.expiration_date or "").strip().upper()
+        if exp_norm in ("INDETERMINADA", "INDETERMINADO"):
+            object.__setattr__(self, "expiration_date", "INDETERMINADA")
+        else:
+            try:
+                datetime.strptime(self.expiration_date, "%Y-%m-%d")
+            except ValueError:
+                raise ValueError("Formato de data inválido")
 
     def is_expired(self) -> bool:
         try:
