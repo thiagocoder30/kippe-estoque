@@ -547,8 +547,11 @@ if (typeof document !== 'undefined' && !document.getElementById('kippe-spin-css'
 
           const dockEl = document.getElementById('conf-sticky-omnibox');
       const topHdr = document.querySelector('header');
-      if (dockEl && topHdr && topHdr.offsetHeight > 0) {
-        dockEl.style.top = `${topHdr.offsetHeight}px`;
+      if (dockEl) {
+        dockEl.style.backgroundColor = '#ffffff';
+        if (topHdr && topHdr.offsetHeight > 0) {
+          dockEl.style.top = `${Math.floor(topHdr.getBoundingClientRect().height)}px`;
+        }
       }
 
       if (state.items.length === 0) {
@@ -2721,22 +2724,7 @@ ${unlinkedItems.length} item(ns) sem cadastro foram encaminhados automaticamente
     });
 
     const scanBtnEl = document.getElementById('conf-scan-btn');
-    if (scanBtnEl && !document.getElementById('conf-camera-scan-btn')) {
-      const camScanBtn = document.createElement('button');
-      camScanBtn.type = 'button';
-      camScanBtn.id = 'conf-camera-scan-btn';
-      camScanBtn.title = 'Abrir câmera para bipar código';
-      camScanBtn.className = 'bg-slate-800 text-white px-3 rounded-lg font-black text-xs shadow-sm active:scale-95 flex items-center justify-center';
-      camScanBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" y1="12" x2="17" y2="12"/></svg>';
-      camScanBtn.addEventListener('click', () => {
-        if (typeof window.kippeOpenConferenceScanner === 'function') {
-          window.kippeOpenConferenceScanner();
-        } else {
-          document.getElementById('nav-scan')?.click();
-        }
-      });
-      scanBtnEl.before(camScanBtn);
-    }
+    // Botão de câmera redundante removido (SCANNER já fixo no rodapé)
 
         ['conf-filter-ok', 'conf-filter-pending', 'conf-filter-div'].forEach((btnId) => {
       document.getElementById(btnId)?.addEventListener('click', () => {
@@ -2798,7 +2786,7 @@ ${unlinkedItems.length} item(ns) sem cadastro foram encaminhados automaticamente
       jumpPill.id = 'conf-jump-omnibox-pill';
       jumpPill.className = 'hidden fixed z-40 bg-[#124191] text-white text-[11px] font-black uppercase tracking-wider px-4 py-2 rounded-full shadow-lg border border-blue-300/40 active:scale-95';
       jumpPill.style.cssText = 'bottom:78px;left:50%;transform:translateX(-50%);';
-      jumpPill.textContent = '🔍 Filtrar / Bipar';
+      jumpPill.innerHTML = '<span style="display:inline-flex;align-items:center;gap:6px;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span>Filtrar / Bipar</span></span>';
       jumpPill.addEventListener('click', () => {
         const dock = document.getElementById('conf-sticky-omnibox');
         const inp = document.getElementById('conf-scan-input');
@@ -2810,7 +2798,8 @@ ${unlinkedItems.length} item(ns) sem cadastro foram encaminhados automaticamente
       window.addEventListener('scroll', () => {
         const confSec = document.getElementById('view-conference') || document.getElementById('conf-sticky-omnibox')?.closest('section');
         const isVisible = confSec && !confSec.classList.contains('hidden') && confSec.offsetParent !== null;
-        jumpPill.classList.toggle('hidden', !(isVisible && window.scrollY > 260));
+        const inpFocused = document.activeElement && document.activeElement.id === 'conf-scan-input';
+        jumpPill.classList.toggle('hidden', !(isVisible && !inpFocused && window.scrollY > 260));
       }, { passive: true });
     }
 
