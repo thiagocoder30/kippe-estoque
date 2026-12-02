@@ -1247,9 +1247,11 @@ if ('serviceWorker' in navigator) {
                         <button type="button" id="conf-filter-reset" class="hidden text-[9px] font-black text-[#124191] uppercase underline">Mostrar todos</button>
                     </div>
                     <div class="flex gap-2 items-center">
-                        <div class="relative flex-1 min-w-0">
-                            <input type="text" id="conf-scan-input" placeholder="Bipar código ou digitar nome..." autocomplete="off" class="w-full bg-gray-50 border border-gray-200 focus:border-[#124191] focus:bg-white rounded-lg pl-3 pr-8 py-2.5 text-sm font-bold outline-none">
-                            <button type="button" id="conf-scan-clear" aria-label="Limpar busca" class="hidden absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-gray-200 text-gray-600 font-black text-xs flex items-center justify-center">×</button>
+                        <div style="position:relative;flex:1;min-width:0;">
+                            <input type="text" id="conf-scan-input" placeholder="BIPAR CÓDIGO OU DIGITAR NOME..." autocomplete="off" autocapitalize="characters" class="w-full bg-gray-50 border border-gray-200 focus:border-[#124191] focus:bg-white rounded-lg pl-3 py-2.5 text-sm font-bold uppercase outline-none" style="text-transform:uppercase;padding-right:42px;">
+                            <button type="button" id="conf-scan-clear" aria-label="Limpar busca" class="hidden active:scale-95" style="display:none;position:absolute;right:7px;top:50%;transform:translateY(-50%);width:28px;height:28px;border-radius:9999px;background-color:#fee2e2;color:#dc2626;border:1px solid #fca5a5;align-items:center;justify-content:center;cursor:pointer;z-index:5;">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                            </button>
                         </div>
                         <button type="button" id="conf-scan-btn" class="bg-kippe-blue text-white px-4 py-2.5 rounded-lg font-bold text-xs shrink-0">BIPAR</button>
                     </div>
@@ -2521,7 +2523,7 @@ if ('serviceWorker' in navigator) {
         </button>
     </nav>
 
-    <script src="/web/js/features/conference.js?v=30" type="module"></script>
+    <script src="/web/js/features/conference.js?v=31" type="module"></script>
     <script src="/web/js/features/validity.js?v=2" type="module"></script>
     <script src="/web/js/app.js?v=sprint14_dedup_guard" type="module"></script>
     <script src="/web/js/product_search.js?v=canonical_1" type="module"></script>

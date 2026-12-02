@@ -30,7 +30,11 @@ if (typeof document !== 'undefined' && !document.getElementById('kippe-spin-css'
         const inp = document.getElementById('conf-scan-input');
         if (inp) inp.value = '';
       }
-      document.getElementById('conf-scan-clear')?.classList.add('hidden');
+      const clrEl = document.getElementById('conf-scan-clear');
+      if (clrEl) {
+        clrEl.classList.add('hidden');
+        clrEl.style.display = 'none';
+      }
     }
 
     function isScanCodeQuery(rawVal) {
@@ -595,7 +599,11 @@ if (typeof document !== 'undefined' && !document.getElementById('kippe-spin-css'
       const hasSearch = queryTokens.length > 0;
       const hasStatus = activeStatusFilter !== 'all';
 
-      if (clearBtn) clearBtn.classList.toggle('hidden', rawQuery.length === 0);
+      if (clearBtn) {
+        const showClear = rawQuery.length > 0;
+        clearBtn.classList.toggle('hidden', !showClear);
+        clearBtn.style.display = showClear ? 'inline-flex' : 'none';
+      }
       if (resetBtn) resetBtn.classList.toggle('hidden', !(hasSearch || hasStatus));
 
       const indexed = state.items.map((item, origIndex) => ({
@@ -2747,7 +2755,14 @@ ${unlinkedItems.length} item(ns) sem cadastro foram encaminhados automaticamente
     });
 
     document.getElementById('conf-scan-input')?.addEventListener('input', (e) => {
-      searchFilterText = e.target.value || '';
+      const upperVal = (e.target.value || '').toUpperCase();
+      if (!e.isComposing && e.target.value !== upperVal) {
+        const s = e.target.selectionStart;
+        const end = e.target.selectionEnd;
+        e.target.value = upperVal;
+        try { e.target.setSelectionRange(s, end); } catch {}
+      }
+      searchFilterText = upperVal;
       render();
     });
 
