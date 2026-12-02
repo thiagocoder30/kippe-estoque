@@ -9584,3 +9584,28 @@ document.getElementById('btn-back-validity')?.addEventListener('click', () => {
 
 // Wire da feature Conference (navegação + listeners)
 
+
+
+// [KIPPE-QC-NORMALIZER]
+document.addEventListener('DOMContentLoaded', () => {
+    ['qc-ean', 'new-product-ean'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.setAttribute('inputmode', 'numeric');
+        el.setAttribute('pattern', '[0-9]*');
+        el.addEventListener('input', () => {
+            el.value = el.value.replace(/\D/g, '');
+        });
+    });
+    ['qc-internal-code', 'qc-name', 'new-product-name'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.style.textTransform = 'uppercase';
+        el.setAttribute('autocapitalize', 'characters');
+        el.addEventListener('input', () => {
+            const s = el.selectionStart, e = el.selectionEnd;
+            el.value = el.value.toUpperCase();
+            try { if (s !== null) el.setSelectionRange(s, e); } catch (_) {}
+        });
+    });
+});

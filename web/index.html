@@ -1375,7 +1375,7 @@ if ('serviceWorker' in navigator) {
                             id="new-product-ean"
                             class="flex-1 min-w-0 border rounded p-2 text-sm font-mono font-bold bg-gray-100"
                             placeholder="BIPAR CÓDIGO"
-                         inputmode="numeric" pattern="[0-9]*" autocomplete="off">
+                         inputmode="numeric" pattern="[0-9]*" autocomplete="off" oninput="this.value=this.value.replace(/\D/g,'')">
 
                         <button
                             id="btn-new-product-scanner"
@@ -1401,6 +1401,8 @@ if ('serviceWorker' in navigator) {
                     <input
                         type="text"
                         id="new-product-name"
+                        autocapitalize="characters"
+                        oninput="const s=this.selectionStart,e=this.selectionEnd;this.value=this.value.toUpperCase();try{if(s!==null)this.setSelectionRange(s,e);}catch(_){}"
                         class="w-full border rounded p-2 text-sm font-bold uppercase mt-1"
                         placeholder="NOME DO PRODUTO"
                     >
@@ -2488,7 +2490,7 @@ if ('serviceWorker' in navigator) {
 
     <script src="/web/js/features/conference.js?v=27" type="module"></script>
     <script src="/web/js/features/validity.js?v=2" type="module"></script>
-    <script src="/web/js/app.js?v=sprint11_discard_confirm_scroll" type="module"></script>
+    <script src="/web/js/app.js?v=sprint12_qc_numeric_upper" type="module"></script>
     <script src="/web/js/product_search.js?v=canonical_1" type="module"></script>
 
     <!-- NF-001J.10 — CONFERÊNCIA E RECEBIMENTO CERTIFICADO -->
@@ -3041,16 +3043,16 @@ if ('serviceWorker' in navigator) {
             <div class="grid grid-cols-2 gap-2">
                 <div>
                     <label class="block text-[9px] font-black text-gray-500 mb-1">EAN (SE HOUVER)</label>
-                    <input type="text" id="qc-ean" placeholder="Opcional" class="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm font-mono font-bold outline-none">
+                    <input type="text" id="qc-ean" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="OPCIONAL" oninput="this.value=this.value.replace(/\D/g,'')" class="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm font-mono font-bold outline-none">
                 </div>
                 <div>
                     <label class="block text-[9px] font-black text-gray-500 mb-1">CÓD. INTERNO (A GRANEL)</label>
-                    <input type="text" id="qc-internal-code" placeholder="Opcional" class="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm font-mono font-bold outline-none">
+                    <input type="text" id="qc-internal-code" autocapitalize="characters" autocomplete="off" placeholder="OPCIONAL" oninput="const s=this.selectionStart,e=this.selectionEnd;this.value=this.value.toUpperCase();try{if(s!==null)this.setSelectionRange(s,e);}catch(_){}" class="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm font-mono font-bold uppercase outline-none">
                 </div>
             </div>
             <div>
                 <label class="block text-[9px] font-black text-gray-500 mb-1">NOME DO PRODUTO *</label>
-                <input type="text" id="qc-name" placeholder="Ex: Arroz Tio Joao 5kg Branco" class="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm font-bold outline-none">
+                <input type="text" id="qc-name" autocapitalize="characters" autocomplete="off" placeholder="EX: ARROZ TIO JOAO 5KG BRANCO" oninput="const s=this.selectionStart,e=this.selectionEnd;this.value=this.value.toUpperCase();try{if(s!==null)this.setSelectionRange(s,e);}catch(_){}" class="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm font-bold uppercase outline-none">
             </div>
             <div class="grid grid-cols-2 gap-2">
                 <div>
