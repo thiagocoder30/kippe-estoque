@@ -25,7 +25,7 @@ window.formatBrtDateTime = function(iso) {
     }).format(dt).replace(',', '');
 };
 
-import { APIClient } from './api.js';
+import { APIClient } from './api.js?v=sprint14_dedup_guard';
 import { ScannerManager } from './scanner.js';
 
 (function initKippeDialogs() {
@@ -5306,15 +5306,26 @@ class KippeApplication {
         )?.addEventListener(
             'click',
             async () => {
-                const ean =
+                const submitButton =
+                    document.getElementById(
+                        'submit-new-product'
+                    );
+
+                if (submitButton?.disabled) {
+                    return;
+                }
+
+                const ean = String(
                     document.getElementById(
                         'new-product-ean'
-                    )?.value.trim();
+                    )?.value || ''
+                ).replace(/\D+/g, '').trim();
 
-                const name =
+                const name = String(
                     document.getElementById(
                         'new-product-name'
-                    )?.value.trim();
+                    )?.value || ''
+                ).trim().toUpperCase();
 
                 const categoryId =
                     document.getElementById(
@@ -5329,11 +5340,6 @@ class KippeApplication {
                 const errorPanel =
                     document.getElementById(
                         'new-product-error'
-                    );
-
-                const submitButton =
-                    document.getElementById(
-                        'submit-new-product'
                     );
 
                 if (!ean || !name) {
@@ -5371,6 +5377,35 @@ class KippeApplication {
                 );
 
                 try {
+                    const localMatch = Array.isArray(this.products)
+                        ? this.products.find((p) => String(p?.ean || '').replace(/\D+/g, '') === ean)
+                        : null;
+                    if (localMatch) {
+                        throw new Error(`EAN ${ean} já cadastrado no produto [${localMatch.id}] ${localMatch.name}.`);
+                    }
+
+                    const chkCtrl = new AbortController();
+                    const chkTimer = setTimeout(() => chkCtrl.abort(), 5000);
+                    try {
+                        const qRes = await fetch(`/api/product/query?identifier=${encodeURIComponent(ean)}`, {
+                            credentials: 'same-origin',
+                            signal: chkCtrl.signal,
+                        });
+                        if (qRes.ok) {
+                            const qData = await qRes.json().catch(() => ({}));
+                            const existing = qData?.product || (qData?.id ? qData : null);
+                            if (existing && existing.id) {
+                                throw new Error(`EAN ${ean} já cadastrado no produto [${existing.id}] ${existing.name || ''}.`);
+                            }
+                        }
+                    } catch (qErr) {
+                        if (qErr && String(qErr.message || '').includes('já cadastrado')) {
+                            throw qErr;
+                        }
+                    } finally {
+                        clearTimeout(chkTimer);
+                    }
+
                     const response =
                         await this.api.createProduct({
                             name: name,

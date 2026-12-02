@@ -137,6 +137,7 @@ export class APIClient {
     async createProduct(payload) {
         return this._request('/api/produto', {
             method: 'POST',
+            timeoutMs: 12000,
             body: JSON.stringify(payload),
         });
     }
