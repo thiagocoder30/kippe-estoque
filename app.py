@@ -5294,6 +5294,18 @@ def catalog_batch_match():
     finally:
         conn.close()
 
+    def _gtin_cores(raw_code):
+        digits = re.sub(r'\D+', '', str(raw_code or ''))
+        if len(digits) < 8:
+            return set()
+        cores = {digits, digits.lstrip('0')}
+        if len(digits) == 13:
+            cores.add(digits[:12])
+        elif len(digits) == 14:
+            cores.add(digits[1:13])
+            cores.add(digits[1:14])
+        return {c for c in cores if len(c) >= 8}
+
     # Carrega o catálogo uma única vez na memória para cruzar todos os itens da NF sem N+1 queries
     all_native_prods = []
     try:
@@ -5304,6 +5316,7 @@ def catalog_batch_match():
             if d:
                 all_native_prods.append({
                     **d,
+                    '_ean_cores': _gtin_cores(d.get('ean', '')),
                     '_haystack': _norm_catalog_text(f"{d['sku']} {d.get('ean', '')} {d.get('name', '')} {d.get('brand', '')}"),
                     '_measures': set(re.findall(r'\b\d+(?:[.,]\d+)?\s*(?:G|GR|KG|ML|L|M)\b', (d.get('name', '')).upper().replace(',', '.'))),
                     '_sup_norm': _norm_catalog_text(d.get('last_supplier', '')),
@@ -5312,20 +5325,56 @@ def catalog_batch_match():
         all_native_prods = []
 
     matches = []
-    for raw_q in items:
-        q = str(raw_q or '').strip()
-        if not q:
+    for raw_item in items:
+        if isinstance(raw_item, dict):
+            q = str(raw_item.get('description') or raw_item.get('name') or '').strip()
+            raw_ean = str(raw_item.get('ean') or '').strip()
+        else:
+            q = str(raw_item or '').strip()
+            raw_ean = ''
+
+        item_ean_cores = _gtin_cores(raw_ean)
+        if not q and not item_ean_cores:
             matches.append(None)
             continue
 
         q_norm = _norm_catalog_text(q)
-        q_tokens = [t for t in q_norm.split() if len(t) >= 2] or [q_norm]
+        q_tokens = [t for t in q_norm.split() if len(t) >= 2] or ([q_norm] if q_norm else [])
         q_measures = set(re.findall(r'\b\d+(?:[.,]\d+)?\s*(?:G|GR|KG|ML|L|M)\b', q.upper().replace(',', '.')))
         results_by_sku = {}
 
+        if item_ean_cores:
+            for prod in all_native_prods:
+                if item_ean_cores & prod['_ean_cores']:
+                    sku = prod['sku']
+                    results_by_sku[sku] = {
+                        'id': sku,
+                        'sku': sku,
+                        'ean': prod.get('ean', ''),
+                        'name': prod.get('name', sku),
+                        'pack_factor': 1,
+                        'ean_match': True,
+                        'alias_match': False,
+                        'score': 3.0,
+                    }
+            if not results_by_sku:
+                for ar in alias_rows:
+                    if item_ean_cores & _gtin_cores(ar['ean']):
+                        sku = str(ar['sku'])
+                        results_by_sku[sku] = {
+                            'id': sku,
+                            'sku': sku,
+                            'ean': str(ar['ean'] or ''),
+                            'name': str(ar['catalog_name'] or sku),
+                            'pack_factor': int(ar['pack_factor'] or 1),
+                            'ean_match': True,
+                            'alias_match': True,
+                            'score': 2.8,
+                        }
+
         for ar in alias_rows:
             a_norm = ar['alias_norm'] or ''
-            if not a_norm:
+            if not a_norm or not q_tokens:
                 continue
             is_exact_alias = (a_norm == q_norm)
             matched_toks = sum(1 for t in q_tokens if t in a_norm)
@@ -5340,6 +5389,7 @@ def catalog_batch_match():
                         'ean': str(ar['ean'] or ''),
                         'name': str(ar['catalog_name'] or sku),
                         'pack_factor': int(ar['pack_factor'] or 1),
+                        'ean_match': bool(results_by_sku.get(sku, {}).get('ean_match', False)),
                         'alias_match': is_exact_alias,
                         'score': round(score, 3),
                     }
@@ -5348,7 +5398,7 @@ def catalog_batch_match():
             sku = prod['sku']
             haystack = prod['_haystack']
             matched = sum(1 for t in q_tokens if t in haystack)
-            if matched > 0 or q.upper() in sku.upper() or (prod.get('ean') and q in prod['ean']):
+            if matched > 0 or (q and q.upper() in sku.upper()) or (prod.get('ean') and q and q in prod['ean']):
                 base_score = matched / max(1, len(q_tokens))
                 p_measures = prod['_measures']
                 if q_measures and p_measures and not (q_measures & p_measures):
@@ -5362,6 +5412,7 @@ def catalog_batch_match():
                         'ean': prod.get('ean', ''),
                         'name': prod.get('name', sku),
                         'pack_factor': 1,
+                        'ean_match': False,
                         'alias_match': False,
                         'score': round(score, 3),
                     }

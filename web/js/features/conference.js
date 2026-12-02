@@ -151,6 +151,11 @@ if (typeof document !== 'undefined' && !document.getElementById('kippe-spin-css'
       : n.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 3 });
   }
 
+  function cleanEanDigits(raw) {
+    const d = String(raw || '').replace(/\D+/g, '');
+    return d.length >= 8 ? d : '';
+  }
+
   function saveLearnedLink(ocrDescription, productInfo, packFactor = 1, explicitFactor = false) {
     const key = normalizeDesc(ocrDescription);
     if (!key || !productInfo || !productInfo.sku) return;
@@ -159,14 +164,19 @@ if (typeof document !== 'undefined' && !document.getElementById('kippe-spin-css'
     const incoming = Math.max(1, parseInt(packFactor, 10) || 1);
     const prev = Math.max(1, parseInt(existing.pack_factor, 10) || 1);
     const finalFactor = explicitFactor ? incoming : (incoming > 1 ? incoming : prev);
+    const cleanEan = cleanEanDigits(productInfo.ean || existing.ean || '');
 
-    map[key] = {
+    const entry = {
       sku: productInfo.sku,
-      ean: productInfo.ean || existing.ean || '',
+      ean: cleanEan || productInfo.ean || existing.ean || '',
       name: productInfo.name || existing.name || ocrDescription,
       pack_factor: finalFactor,
       updatedAt: Date.now()
     };
+    map[key] = entry;
+    if (cleanEan) {
+      map[`EAN:${cleanEan}`] = entry;
+    }
     localStorage.setItem(LEARNED_MAP_KEY, JSON.stringify(map));
     fetch('/api/catalog/aliases', {
       method: 'POST',
@@ -1868,24 +1878,28 @@ ${unlinkedItems.length} item(ns) sem cadastro foram encaminhados automaticamente
 
         // Consulta o catálogo em lote único (elimina gargalo N+1 na nuvem)
         const unlearnedIndices = [];
-        const unlearnedDescriptions = [];
+        const unlearnedQueries = [];
         rawItems.forEach((item, idx) => {
             const normKey = normalizeDesc(item.description);
-            const learned = learnedMap[normKey];
+            const itemEan = cleanEanDigits(item.ean);
+            const learned = (itemEan && learnedMap[`EAN:${itemEan}`]) || learnedMap[normKey];
             if (!(learned && learned.sku)) {
                 unlearnedIndices.push(idx);
-                unlearnedDescriptions.push(item.description);
+                unlearnedQueries.push({
+                    description: item.description,
+                    ean: itemEan,
+                });
             }
         });
 
-        const batchMatchPromise = unlearnedDescriptions.length > 0
+        const batchMatchPromise = unlearnedQueries.length > 0
             ? fetch('/api/catalog/batch-match', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 credentials: 'same-origin',
                 body: JSON.stringify({
                     supplier: effectiveSupplier,
-                    items: unlearnedDescriptions,
+                    items: unlearnedQueries,
                 }),
             })
                 .then(r => (r.ok ? r.json() : { matches: [] }))
@@ -1922,9 +1936,16 @@ ${unlinkedItems.length} item(ns) sem cadastro foram encaminhados automaticamente
         if (rawItems.length > 0) {
             let autoLinkedCount = 0;
 
+            const stopTokens = new Set(['DE', 'DA', 'DO', 'DOS', 'DAS', 'COM', 'PARA', 'PCT', 'UN', 'CX', 'FD', 'DP', 'LT', 'EMB']);
+            const extractMeasureTokens = (txt) => {
+                const m = String(txt || '').toUpperCase().replace(',', '.').match(/\b\d+(?:\.\d+)?\s*(?:G|GR|KG|ML|L|M)\b/g);
+                return m ? m.map(x => x.replace(/\s+/g, '').replace(/GR$/, 'G')) : [];
+            };
+
             rawItems.forEach((item, idx) => {
                 const normKey = normalizeDesc(item.description);
-                const learned = learnedMap[normKey];
+                const itemEan = cleanEanDigits(item.ean);
+                const learned = (itemEan && learnedMap[`EAN:${itemEan}`]) || learnedMap[normKey];
                 const isKg = String(item.unit || '').trim().toUpperCase() === 'KG' || Number(item.weight_kg || 0) > 0;
                 const aiFactor = isKg ? 1 : Math.max(1, parseInt(item.pack_factor, 10) || 1);
                 const rawQtyVal = isKg
@@ -1957,12 +1978,23 @@ ${unlinkedItems.length} item(ns) sem cadastro foram encaminhados automaticamente
                     const candidates = searchResults[idx];
                     const top = Array.isArray(candidates) ? candidates[0] : null;
                     if (top && top.sku) {
-                        const nfTokens = normKey.split(' ').filter(t => t.length >= 2);
-                        const catTokens = normalizeDesc(top.name).split(' ').filter(t => t.length >= 2);
-                        const common = catTokens.filter(t => nfTokens.includes(t)).length;
-                        const ratio = catTokens.length > 0 ? (common / catTokens.length) : 0;
-                        if (top.alias_match || ratio >= 0.70) {
+                        if (top.ean_match || top.alias_match) {
                             matchedCatalog = top;
+                        } else {
+                            const nfMeasures = extractMeasureTokens(item.description);
+                            const catMeasures = extractMeasureTokens(top.name);
+                            const measureConflict = nfMeasures.length > 0 && catMeasures.length > 0 && !catMeasures.some(m => nfMeasures.includes(m));
+                            if (!measureConflict) {
+                                const nfTokens = normKey.split(' ').filter(t => t.length >= 2 && !stopTokens.has(t));
+                                const catTokens = normalizeDesc(top.name).split(' ').filter(t => t.length >= 2 && !stopTokens.has(t));
+                                const common = catTokens.filter(ct =>
+                                    nfTokens.some(nt => nt === ct || (nt.length >= 4 && ct.startsWith(nt)) || (ct.length >= 4 && nt.startsWith(ct)))
+                                ).length;
+                                const ratio = catTokens.length > 0 ? (common / catTokens.length) : 0;
+                                if (ratio >= 0.65) {
+                                    matchedCatalog = top;
+                                }
+                            }
                         }
                     }
 
