@@ -1228,25 +1228,25 @@ if ('serviceWorker' in navigator) {
 
             </div>
 
-            <div id="conf-sticky-omnibox" class="sticky top-14 z-30 bg-white p-3 rounded-xl border border-blue-100" style="background-color:#ffffff;box-shadow:0 8px 20px -6px rgba(15,23,42,0.18);">
-                <div class="grid grid-cols-3 gap-2 text-center text-[10px] font-bold">
-                    <button type="button" id="conf-filter-ok" data-status-filter="ok" class="bg-blue-50 p-2 rounded text-blue-800 border border-transparent transition active:scale-95">
+            <div id="conf-sticky-omnibox" class="sticky top-14 z-30 bg-white rounded-xl border border-blue-100" style="background-color:#ffffff;padding:16px;box-shadow:0 8px 20px -6px rgba(15,23,42,0.18);">
+                <div class="grid grid-cols-3 text-center text-[10px] font-bold" style="gap:10px;">
+                    <button type="button" id="conf-filter-ok" data-status-filter="ok" class="bg-blue-50 rounded text-blue-800 border border-transparent transition active:scale-95" style="padding:10px 6px;">
                         <div class="text-lg leading-tight" id="conf-progress-ok">0</div>OK
                     </button>
-                    <button type="button" id="conf-filter-pending" data-status-filter="pending" class="bg-yellow-50 p-2 rounded text-yellow-800 border border-transparent transition active:scale-95">
+                    <button type="button" id="conf-filter-pending" data-status-filter="pending" class="bg-yellow-50 rounded text-yellow-800 border border-transparent transition active:scale-95" style="padding:10px 6px;">
                         <div class="text-lg leading-tight" id="conf-progress-pending">0</div>PENDENTE
                     </button>
-                    <button type="button" id="conf-filter-div" data-status-filter="div" class="bg-red-50 p-2 rounded text-red-800 border border-transparent transition active:scale-95">
+                    <button type="button" id="conf-filter-div" data-status-filter="div" class="bg-red-50 rounded text-red-800 border border-transparent transition active:scale-95" style="padding:10px 6px;">
                         <div class="text-lg leading-tight" id="conf-progress-div">0</div>DIVERG.
                     </button>
                 </div>
 
-                <div class="mt-2.5">
-                    <div class="flex items-center justify-between mb-1">
+                <div style="margin-top:16px;padding-top:14px;border-top:1px solid #e2e8f0;">
+                    <div class="flex items-center justify-between" style="margin-bottom:8px;">
                         <label for="conf-scan-input" class="block text-[9px] font-black text-gray-500 tracking-widest uppercase">BIPAR EAN/SKU OU FILTRAR PRODUTO</label>
                         <button type="button" id="conf-filter-reset" class="hidden text-[9px] font-black text-[#124191] uppercase underline">Mostrar todos</button>
                     </div>
-                    <div class="flex gap-2 items-center">
+                    <div class="flex items-center" style="gap:8px;">
                         <div style="position:relative;flex:1;min-width:0;">
                             <input type="text" id="conf-scan-input" placeholder="BIPAR CÓDIGO OU DIGITAR NOME..." autocomplete="off" autocapitalize="characters" class="w-full bg-gray-50 border border-gray-200 focus:border-[#124191] focus:bg-white rounded-lg pl-3 py-2.5 text-sm font-bold uppercase outline-none" style="text-transform:uppercase;padding-right:42px;">
                             <button type="button" id="conf-scan-clear" aria-label="Limpar busca" class="hidden active:scale-95" style="display:none;position:absolute;right:7px;top:50%;transform:translateY(-50%);width:28px;height:28px;border-radius:9999px;background-color:#fee2e2;color:#dc2626;border:1px solid #fca5a5;align-items:center;justify-content:center;cursor:pointer;z-index:5;">
@@ -1255,7 +1255,7 @@ if ('serviceWorker' in navigator) {
                         </div>
                         <button type="button" id="conf-scan-btn" class="bg-kippe-blue text-white px-4 py-2.5 rounded-lg font-bold text-xs shrink-0">BIPAR</button>
                     </div>
-                    <div id="conf-omnibox-status" class="hidden mt-1.5 text-[10px] font-bold text-[#124191] flex items-center justify-between">
+                    <div id="conf-omnibox-status" class="hidden text-[10px] font-bold text-[#124191] flex items-center justify-between" style="margin-top:10px;">
                         <span id="conf-omnibox-status-text"></span>
                     </div>
                 </div>
