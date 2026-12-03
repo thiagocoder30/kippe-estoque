@@ -919,19 +919,82 @@ if (typeof document !== 'undefined' && !document.getElementById('kippe-spin-css'
       if (nameField) nameField.value = target.name || '';
       setTimeout(() => (isBarcode ? nameField : eanField)?.focus(), 100);
 
+      const escQcHtml = (s) => String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+      const showQcDuplicateModal = (existingProd, { isExactEan, onConfirmLink, onForceCreate }) => {
+        document.getElementById('qc-duplicate-warning-modal')?.remove();
+        const wrap = document.createElement('div');
+        wrap.id = 'qc-duplicate-warning-modal';
+        wrap.className = 'fixed inset-0 flex items-center justify-center p-4';
+        wrap.style.cssText = 'z-index:260;background-color:rgba(15,23,42,0.82);';
+
+        const badgeText = isExactEan
+          ? 'CÓDIGO DE BARRAS (EAN) JÁ CADASTRADO'
+          : 'PRODUTO EQUIVALENTE ENCONTRADO NO CATÁLOGO';
+
+        wrap.innerHTML = `
+          <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden border border-amber-300">
+            <div style="background-color:#b45309;color:#ffffff;padding:14px 16px;">
+              <div style="font-size:10px;font-weight:900;letter-spacing:0.06em;opacity:0.9;">⚠️ ALERTA DE DUPLICIDADE</div>
+              <h3 style="font-size:15px;font-weight:900;margin-top:2px;line-height:1.25;">ESTE PRODUTO JÁ EXISTE NO SISTEMA</h3>
+            </div>
+            <div style="padding:16px;">
+              <span style="display:inline-block;background-color:#fef3c7;color:#92400e;border:1px solid #fcd34d;border-radius:9999px;padding:3px 10px;font-size:10px;font-weight:900;margin-bottom:10px;">
+                ${escQcHtml(badgeText)}
+              </span>
+              <div style="background-color:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;padding:12px;margin-bottom:12px;">
+                <div style="font-size:13px;font-weight:900;color:#0f172a;text-transform:uppercase;line-height:1.3;">
+                  ${escQcHtml(existingProd.name)}
+                </div>
+                <div style="font-size:11px;font-weight:800;color:#124191;margin-top:6px;font-family:monospace;">
+                  SKU: ${escQcHtml(existingProd.sku || existingProd.id)}${existingProd.ean ? ` · EAN: ${escQcHtml(existingProd.ean)}` : ''}
+                </div>
+              </div>
+              <p style="font-size:11px;color:#475569;line-height:1.4;margin-bottom:14px;">
+                Vincule este item da nota ao cadastro já existente para evitar duplicidade no estoque e memorizar o vínculo para as próximas notas.
+              </p>
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                <button type="button" id="qc-dup-btn-link" style="width:100%;background-color:#124191;color:#ffffff;font-weight:900;font-size:12px;padding:12px;border-radius:10px;text-transform:uppercase;letter-spacing:0.04em;">
+                  ✅ VINCULAR AO PRODUTO EXISTENTE
+                </button>
+                ${!isExactEan ? `
+                <button type="button" id="qc-dup-btn-force" style="width:100%;background-color:#fffbeb;color:#92400e;border:1px solid #fcd34d;font-weight:900;font-size:11px;padding:10px;border-radius:10px;text-transform:uppercase;">
+                  CADASTRAR COMO NOVO MESMO ASSIM
+                </button>` : ''}
+                <button type="button" id="qc-dup-btn-cancel" style="width:100%;background-color:#f1f5f9;color:#475569;font-weight:800;font-size:11px;padding:10px;border-radius:10px;text-transform:uppercase;">
+                  VOLTAR E REVISAR DADOS
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+
+        document.body.appendChild(wrap);
+        wrap.querySelector('#qc-dup-btn-link').onclick = () => {
+          wrap.remove();
+          onConfirmLink();
+        };
+        const forceBtn = wrap.querySelector('#qc-dup-btn-force');
+        if (forceBtn) {
+          forceBtn.onclick = () => {
+            wrap.remove();
+            onForceCreate();
+          };
+        }
+        wrap.querySelector('#qc-dup-btn-cancel').onclick = () => {
+          wrap.remove();
+        };
+      };
+
       const saveBtn = document.getElementById('qc-save');
       saveBtn.disabled = false;
       saveBtn.textContent = 'SALVAR E ADICIONAR';
 
-      saveBtn.onclick = async () => {
-        if (saveBtn.disabled) return;
-        const newName = (document.getElementById('qc-name')?.value || '').trim().toUpperCase();
-        if (!newName) { alert('O nome do produto é obrigatório.'); return; }
-        const eanVal = (document.getElementById('qc-ean')?.value || '').trim();
-        const internalVal = (document.getElementById('qc-internal-code')?.value || '').trim();
-        const unitVal = (document.getElementById('qc-unit')?.value || 'UN').trim().toUpperCase();
-        const catVal = (document.getElementById('qc-category')?.value || '').trim();
-
+      const executeCreateProduct = async ({ newName, eanVal, internalVal, unitVal, catVal }) => {
         const payload = {
           name: newName,
           ean: eanVal,
@@ -958,33 +1021,28 @@ if (typeof document !== 'undefined' && !document.getElementById('kippe-spin-css'
             const errData = await res.json().catch(() => ({}));
             const errMsg = String(errData.error || errData.message || '').trim();
 
-            // Se o EAN/código já existe no catálogo, localiza e vincula direto
             if (res.status === 409 || /j[aá]\s*(cadastrad|exist)/i.test(errMsg)) {
-              let existing = (typeof fetchProduct === 'function')
-                ? await fetchProduct(eanVal || internalVal || newName)
-                : null;
-              if (!existing) {
-                const bmRes = await fetch('/api/catalog/batch-match', {
-                  method: 'POST',
-                  credentials: 'same-origin',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ items: [{ description: newName, ean: eanVal }] })
-                }).catch(() => null);
-                if (bmRes && bmRes.ok) {
-                  const bmData = await bmRes.json().catch(() => ({}));
-                  const top = bmData?.matches?.[0]?.[0];
-                  if (top && (top.ean_match || top.alias_match || (top.score || 0) >= 0.8)) {
-                    existing = top;
-                  }
-                }
-              }
-              if (existing && (existing.sku || existing.id)) {
-                qcModal.classList.add('hidden');
-                bindProductToOcrIndex(itemIndex, {
-                  sku: existing.sku || existing.id,
-                  name: existing.name || newName,
-                  ean: existing.ean || eanVal,
-                  pack_factor: existing.pack_factor || 1,
+              const bmRes = await fetch('/api/catalog/batch-match', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ items: [{ description: newName, ean: eanVal }] })
+              }).catch(() => null);
+              const bmData = bmRes && bmRes.ok ? await bmRes.json().catch(() => ({})) : {};
+              const top = bmData?.matches?.[0]?.[0];
+              if (top && (top.sku || top.id)) {
+                showQcDuplicateModal(top, {
+                  isExactEan: true,
+                  onConfirmLink: () => {
+                    qcModal.classList.add('hidden');
+                    bindProductToOcrIndex(itemIndex, {
+                      sku: top.sku || top.id,
+                      name: top.name || newName,
+                      ean: top.ean || eanVal,
+                      pack_factor: top.pack_factor || 1,
+                    });
+                  },
+                  onForceCreate: () => {},
                 });
                 return;
               }
@@ -1012,6 +1070,66 @@ if (typeof document !== 'undefined' && !document.getElementById('kippe-spin-css'
           saveBtn.disabled = false;
           saveBtn.textContent = 'SALVAR E ADICIONAR';
         }
+      };
+
+      saveBtn.onclick = async () => {
+        if (saveBtn.disabled) return;
+        const newName = (document.getElementById('qc-name')?.value || '').trim().toUpperCase();
+        if (!newName) { alert('O nome do produto é obrigatório.'); return; }
+        const eanVal = (document.getElementById('qc-ean')?.value || '').trim();
+        const internalVal = (document.getElementById('qc-internal-code')?.value || '').trim();
+        const unitVal = (document.getElementById('qc-unit')?.value || 'UN').trim().toUpperCase();
+        const catVal = (document.getElementById('qc-category')?.value || '').trim();
+        const formParams = { newName, eanVal, internalVal, unitVal, catVal };
+
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'VERIFICANDO...';
+        try {
+          const checkRes = await fetch('/api/catalog/batch-match', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ items: [{ description: newName, ean: eanVal }] })
+          }).catch(() => null);
+
+          if (checkRes && checkRes.ok) {
+            const checkData = await checkRes.json().catch(() => ({}));
+            const top = checkData?.matches?.[0]?.[0];
+            if (top && (top.sku || top.id)) {
+              const normTyped = normalizeDesc(newName);
+              const normCat = normalizeDesc(top.name || '');
+              const typedToks = normTyped.split(' ').filter(t => t.length >= 2);
+              const catToks = normCat.split(' ').filter(t => t.length >= 2);
+              const common = catToks.filter(t => typedToks.includes(t)).length;
+              const simRatio = catToks.length > 0 ? (common / catToks.length) : 0;
+              const isExactEan = Boolean(top.ean_match);
+
+              if (isExactEan || top.alias_match || simRatio >= 0.70) {
+                saveBtn.disabled = false;
+                saveBtn.textContent = 'SALVAR E ADICIONAR';
+                showQcDuplicateModal(top, {
+                  isExactEan,
+                  onConfirmLink: () => {
+                    qcModal.classList.add('hidden');
+                    bindProductToOcrIndex(itemIndex, {
+                      sku: top.sku || top.id,
+                      name: top.name || newName,
+                      ean: top.ean || eanVal,
+                      pack_factor: top.pack_factor || 1,
+                    });
+                  },
+                  onForceCreate: () => executeCreateProduct(formParams),
+                });
+                return;
+              }
+            }
+          }
+        } finally {
+          saveBtn.disabled = false;
+          saveBtn.textContent = 'SALVAR E ADICIONAR';
+        }
+
+        await executeCreateProduct(formParams);
       };
     };
 
