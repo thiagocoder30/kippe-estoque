@@ -735,6 +735,24 @@ class SQLiteProductRepository:
 
                 candidate_number += 1
 
+            resolved_category_id = None
+            if normalized_category:
+                cat_row = conn.execute(
+                    """
+                    SELECT id
+                    FROM categories
+                    WHERE UPPER(id) = UPPER(?)
+                       OR UPPER(name) = UPPER(?)
+                    LIMIT 1
+                    """,
+                    (
+                        normalized_category,
+                        normalized_category,
+                    ),
+                ).fetchone()
+                if cat_row:
+                    resolved_category_id = cat_row["id"]
+
             # Valida todas as invariantes do domínio antes
             # de consumir definitivamente a sequência.
             product = Product(
@@ -744,7 +762,7 @@ class SQLiteProductRepository:
                 quantity=0,
                 unit_of_measure=normalized_unit,
                 status=normalized_status,
-                category_id=normalized_category,
+                category_id=resolved_category_id,
             )
 
             conn.execute(
