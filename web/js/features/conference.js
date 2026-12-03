@@ -533,6 +533,31 @@ if (typeof document !== 'undefined' && !document.getElementById('kippe-spin-css'
           trashBtn
         ]);
       })(),
+
+      // FAIXA 4 (Contextual): Nota de Devolução quando o item está em divergência
+      (() => {
+        if (itemStatus(item) !== 'div') return null;
+        const retNf = String(item.return_invoice_number || '').trim();
+        const origNf = String(
+          item.divergence_invoice_number ||
+          (Array.isArray(item.nf_allocations) && item.nf_allocations[0]?.invoice_number) ||
+          ''
+        ).trim();
+        const label = retNf
+          ? `↩️ NF DEV. #${retNf}${origNf ? ` (ORIG. NF ${origNf})` : ''} · EDITAR`
+          : '↩️ REGISTRAR NF DEVOLUÇÃO';
+        return el('div', {
+          style: 'margin-top:8px;'
+        }, [
+          el('button', {
+            type: 'button',
+            style: retNf
+              ? 'width:100%;height:34px;padding:0 10px;border-radius:9px;background:#FEF3C7;border:1.5px solid #F59E0B;color:#92400E;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:0.03em;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;'
+              : 'width:100%;height:34px;padding:0 10px;border-radius:9px;background:#FFF7ED;border:1.5px dashed #F97316;color:#C2410C;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:0.03em;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;',
+            onclick: () => promptItemReturnInvoiceModal(item)
+          }, [label])
+        ]);
+      })(),
     ]);
   }
 
@@ -1619,6 +1644,131 @@ if (typeof document !== 'undefined' && !document.getElementById('kippe-spin-css'
     document.body.appendChild(modal);
   }
 
+
+  function getItemOriginInvoices(item) {
+    const allocs = Array.isArray(item?.nf_allocations)
+      ? item.nf_allocations.map(a => String(a?.invoice_number || '').trim()).filter(Boolean)
+      : [];
+    const stateInvs = Array.isArray(state?.invoices)
+      ? state.invoices.map(v => String(v || '').trim()).filter(Boolean)
+      : [];
+    const fallback = String(state?.invoice_number || '').split(',').map(v => v.trim()).filter(Boolean);
+    const merged = [...new Set([...allocs, ...stateInvs, ...fallback])];
+    return merged;
+  }
+
+  function promptItemReturnInvoiceModal(item) {
+    document.getElementById('kippe-item-ret-nf-modal')?.remove();
+    const originOptions = getItemOriginInvoices(item);
+    const currentOrigin = String(
+      item.divergence_invoice_number ||
+      (Array.isArray(item.nf_allocations) && item.nf_allocations[0]?.invoice_number) ||
+      originOptions[0] ||
+      ''
+    ).trim();
+    const expQ = Number(item.expected || 0);
+    const scnQ = Number(item.scanned || 0);
+    const diffAbs = Math.max(0, Math.abs(expQ - scnQ));
+    const currentReason = String(item.divergence_reason || (scnQ > expQ ? 'OUTRO' : 'FALTA')).toUpperCase();
+    const currentRetNf = String(item.return_invoice_number || '').trim();
+    const currentNotes = String(item.divergence_notes || '').trim();
+
+    const modal = document.createElement('div');
+    modal.id = 'kippe-item-ret-nf-modal';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:10060;background:rgba(15,23,42,0.85);display:flex;align-items:center;justify-content:center;padding:14px;';
+    modal.innerHTML = `
+      <div style="background:#fff;border-radius:16px;width:100%;max-width:410px;overflow:hidden;box-shadow:0 24px 48px rgba(0,0,0,0.45);">
+        <div style="background:#B45309;color:#fff;padding:13px 16px;">
+          <h3 style="font-size:12.5px;font-weight:900;text-transform:uppercase;margin:0;">↩️ Nota de Devolução do Item</h3>
+          <p style="font-size:10px;color:#FEF3C7;margin:2px 0 0;font-weight:700;text-transform:uppercase;">${String(item.name || item.sku || '')}</p>
+        </div>
+        <div style="padding:14px;display:flex;flex-direction:column;gap:10px;">
+          <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;padding:8px 10px;font-size:10.5px;color:#92400E;font-weight:800;">
+            NF: <strong>${expQ}</strong> · Conferido: <strong>${scnQ}</strong> · Devolvido: <strong>${diffAbs} UN</strong>
+          </div>
+          <div>
+            <label style="display:block;font-size:9.5px;font-weight:900;color:#334155;text-transform:uppercase;margin-bottom:4px;">NF de Origem (Nota onde o item veio faturado)</label>
+            ${originOptions.length > 1 ? `
+              <select id="ret-nf-origin-sel" style="width:100%;height:38px;border:1.5px solid #CBD5E1;border-radius:9px;padding:0 10px;font-size:12px;font-weight:900;color:#0F172A;background:#F8FAFC;">
+                ${originOptions.map(inv => `<option value="${inv}" ${inv === currentOrigin ? 'selected' : ''}>NF ${inv}</option>`).join('')}
+              </select>
+            ` : `
+              <input type="text" id="ret-nf-origin-inp" value="${currentOrigin}" placeholder="Ex: 1761057"
+                style="width:100%;height:38px;box-sizing:border-box;border:1.5px solid #CBD5E1;border-radius:9px;padding:0 10px;font-size:12px;font-weight:900;color:#0F172A;">
+            `}
+          </div>
+          <div>
+            <label style="display:block;font-size:9.5px;font-weight:900;color:#92400E;text-transform:uppercase;margin-bottom:4px;">Nº da NF de Devolução *</label>
+            <input type="text" inputmode="numeric" id="ret-nf-number-inp" value="${currentRetNf}" placeholder="Digite o nº da NF de devolução"
+              style="width:100%;height:40px;box-sizing:border-box;border:2px solid #F59E0B;background:#FFFBEB;border-radius:9px;padding:0 10px;font-size:14px;font-weight:900;color:#78350F;outline:none;">
+          </div>
+          <div>
+            <label style="display:block;font-size:9.5px;font-weight:900;color:#334155;text-transform:uppercase;margin-bottom:4px;">Motivo da Devolução</label>
+            <div style="display:flex;gap:6px;">
+              ${['FALTA', 'AVARIA', 'OUTRO'].map(r => `
+                <button type="button" data-retnf-reason="${r}"
+                  style="flex:1;height:32px;border-radius:7px;font-size:10px;font-weight:900;cursor:pointer;border:1px solid #FCD34D;background:${r === currentReason ? '#D97706' : '#fff'};color:${r === currentReason ? '#fff' : '#92400E'};">${r}</button>
+              `).join('')}
+            </div>
+          </div>
+          <div>
+            <label style="display:block;font-size:9.5px;font-weight:900;color:#334155;text-transform:uppercase;margin-bottom:4px;">Observação (Opcional)</label>
+            <input type="text" id="ret-nf-notes-inp" value="${currentNotes}" placeholder="Ex: Recusado no ato, motorista ciente..."
+              style="width:100%;height:36px;box-sizing:border-box;border:1px solid #CBD5E1;border-radius:8px;padding:0 10px;font-size:11px;">
+          </div>
+        </div>
+        <div style="padding:11px 14px;background:#F8FAFC;border-top:1px solid #E2E8F0;display:flex;gap:8px;">
+          ${currentRetNf ? `<button type="button" id="ret-nf-clear-btn" style="height:38px;padding:0 10px;background:#FEE2E2;color:#991B1B;border:1px solid #FCA5A5;border-radius:9px;font-size:10px;font-weight:900;cursor:pointer;">LIMPAR</button>` : ''}
+          <button type="button" id="ret-nf-cancel-btn" style="flex:1;height:38px;background:#fff;color:#475569;border:1px solid #CBD5E1;border-radius:9px;font-size:11px;font-weight:900;cursor:pointer;">CANCELAR</button>
+          <button type="button" id="ret-nf-save-btn" style="flex:2;height:38px;background:#D97706;color:#fff;border:none;border-radius:9px;font-size:11px;font-weight:900;cursor:pointer;">SALVAR NF DEV.</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    let chosenReason = currentReason;
+    modal.querySelectorAll('[data-retnf-reason]').forEach(b => {
+      b.addEventListener('click', () => {
+        chosenReason = b.getAttribute('data-retnf-reason');
+        modal.querySelectorAll('[data-retnf-reason]').forEach(x => {
+          x.style.background = '#fff';
+          x.style.color = '#92400E';
+        });
+        b.style.background = '#D97706';
+        b.style.color = '#fff';
+      });
+    });
+
+    document.getElementById('ret-nf-cancel-btn')?.addEventListener('click', () => modal.remove());
+    document.getElementById('ret-nf-clear-btn')?.addEventListener('click', () => {
+      delete item.return_invoice_number;
+      delete item.divergence_invoice_number;
+      delete item.divergence_reason;
+      delete item.divergence_notes;
+      save();
+      render();
+      modal.remove();
+    });
+    document.getElementById('ret-nf-save-btn')?.addEventListener('click', () => {
+      const retNum = String(document.getElementById('ret-nf-number-inp')?.value || '').trim();
+      if (!retNum) {
+        alert('Informe o número da Nota de Devolução.');
+        document.getElementById('ret-nf-number-inp')?.focus();
+        return;
+      }
+      const origSel = document.getElementById('ret-nf-origin-sel') || document.getElementById('ret-nf-origin-inp');
+      item.return_invoice_number = retNum;
+      item.divergence_invoice_number = String(origSel?.value || currentOrigin || '').trim();
+      item.divergence_reason = chosenReason;
+      item.divergence_notes = String(document.getElementById('ret-nf-notes-inp')?.value || '').trim();
+      save();
+      render();
+      modal.remove();
+    });
+
+    setTimeout(() => document.getElementById('ret-nf-number-inp')?.focus(), 80);
+  }
+
   function promptDivergenceFormalization(divergentItems) {
   return new Promise((resolve) => {
     document.getElementById('kippe-divergence-modal')?.remove();
@@ -1642,29 +1792,42 @@ if (typeof document !== 'undefined' && !document.getElementById('kippe-spin-css'
     document.body.appendChild(modal);
 
     const SHORTAGE_OUTCOMES = [
-      { id: 'CANHOTO_RETIDO', label: '📌 Reter Canhoto (Entrega Complementar)', bg: '#FEF3C7', border: '#FCD34D', color: '#92400E', askAmount: false },
-      { id: 'RESSARCIDO_NO_ATO', label: '💵 Ressarcido no Ato (Pago pelo Entregador)', bg: '#DCFCE7', border: '#86EFAC', color: '#166534', askAmount: true, amtLabel: 'Valor Ressarcido (R$)' },
-      { id: 'ABATIMENTO_BOLETO', label: '🧾 Abatimento no Boleto / Nota de Crédito', bg: '#DBEAFE', border: '#93C5FD', color: '#1E40AF', askAmount: true, amtLabel: 'Valor a Abater no Boleto (R$, opc.)' },
-      { id: 'REFATURAMENTO_NF', label: '🔄 NF Será Refaturada (Retirar Item da NF)', bg: '#F3E8FF', border: '#D8B4FE', color: '#6B21A8', askAmount: false },
+      { id: 'NOTA_DEVOLUCAO', label: '↩️ Nota de Devolução Emitida (NF-e Dev.)', bg: '#FFEDD5', border: '#FDBA74', color: '#9A3412', askAmount: true, amtLabel: 'Valor Devolvido (R$, opc.)', askReturnNf: true },
+      { id: 'CANHOTO_RETIDO', label: '📌 Reter Canhoto (Entrega Complementar)', bg: '#FEF3C7', border: '#FCD34D', color: '#92400E', askAmount: false, askReturnNf: false },
+      { id: 'RESSARCIDO_NO_ATO', label: '💵 Ressarcido no Ato (Pago pelo Entregador)', bg: '#DCFCE7', border: '#86EFAC', color: '#166534', askAmount: true, amtLabel: 'Valor Ressarcido (R$)', askReturnNf: false },
+      { id: 'ABATIMENTO_BOLETO', label: '🧾 Abatimento no Boleto / Nota de Crédito', bg: '#DBEAFE', border: '#93C5FD', color: '#1E40AF', askAmount: true, amtLabel: 'Valor a Abater no Boleto (R$, opc.)', askReturnNf: false },
+      { id: 'REFATURAMENTO_NF', label: '🔄 NF Será Refaturada (Retirar Item da NF)', bg: '#F3E8FF', border: '#D8B4FE', color: '#6B21A8', askAmount: false, askReturnNf: false },
     ];
 
     const SURPLUS_OUTCOMES = [
-      { id: 'SOBRA_DEVOLVIDA', label: '↩️ Sobra Devolvida ao Entregador', bg: '#F1F5F9', border: '#CBD5E1', color: '#334155', askAmount: false },
-      { id: 'BONIFICACAO_ACEITA', label: '🎁 Aceita como Bonificação (Sem Custo)', bg: '#DCFCE7', border: '#86EFAC', color: '#166534', askAmount: false },
-      { id: 'REFATURAMENTO_NF', label: '🔄 NF Será Refaturada / Complementada', bg: '#F3E8FF', border: '#D8B4FE', color: '#6B21A8', askAmount: false },
+      { id: 'NOTA_DEVOLUCAO', label: '↩️ Nota de Devolução Emitida (NF-e Dev.)', bg: '#FFEDD5', border: '#FDBA74', color: '#9A3412', askAmount: false, askReturnNf: true },
+      { id: 'SOBRA_DEVOLVIDA', label: '↩️ Sobra Devolvida no Ato (Sem NF Dev.)', bg: '#F1F5F9', border: '#CBD5E1', color: '#334155', askAmount: false, askReturnNf: false },
+      { id: 'BONIFICACAO_ACEITA', label: '🎁 Aceita como Bonificação (Sem Custo)', bg: '#DCFCE7', border: '#86EFAC', color: '#166534', askAmount: false, askReturnNf: false },
+      { id: 'REFATURAMENTO_NF', label: '🔄 NF Será Refaturada / Complementada', bg: '#F3E8FF', border: '#D8B4FE', color: '#6B21A8', askAmount: false, askReturnNf: false },
     ];
 
     const reasons = divergentItems.map(it => {
       const isSurplus = ((it.scanned || 0) - (it.expected || 0)) > 0;
-      const defSettlement = isSurplus ? 'SOBRA_DEVOLVIDA' : 'CANHOTO_RETIDO';
+      const hasPreRetNf = Boolean(String(it.return_invoice_number || '').trim());
+      const defSettlement = hasPreRetNf ? 'NOTA_DEVOLUCAO' : (isSurplus ? 'SOBRA_DEVOLVIDA' : 'CANHOTO_RETIDO');
+      const originList = getItemOriginInvoices(it);
+      const defOriginNf = String(
+        it.divergence_invoice_number ||
+        (Array.isArray(it.nf_allocations) && it.nf_allocations[0]?.invoice_number) ||
+        originList[0] ||
+        state.invoice_number ||
+        ''
+      ).trim();
       return {
         sku: it.sku,
         name: it.name || it.sku,
+        invoice_number: defOriginNf,
+        return_invoice_number: String(it.return_invoice_number || '').trim(),
         expected_qty: it.expected || 0,
         counted_qty: it.scanned || 0,
-        reason: isSurplus ? 'OUTRO' : 'FALTA',
-        notes: '',
-        canhoto_retido: !isSurplus,
+        reason: String(it.divergence_reason || (isSurplus ? 'OUTRO' : 'FALTA')).toUpperCase(),
+        notes: String(it.divergence_notes || '').trim(),
+        canhoto_retido: defSettlement === 'CANHOTO_RETIDO',
         settlement_type: defSettlement,
         settlement_amount: 0,
       };
@@ -1677,7 +1840,10 @@ if (typeof document !== 'undefined' && !document.getElementById('kippe-spin-css'
       const diffLabel = isSurplus ? '+' + diff + ' sobrando' : Math.abs(diff) + ' faltando';
       const diffColor = isSurplus ? '#D97706' : '#DC2626';
       const outcomes = isSurplus ? SURPLUS_OUTCOMES : SHORTAGE_OUTCOMES;
-      const defReason = isSurplus ? 'OUTRO' : 'FALTA';
+      const curState = reasons[idx];
+      const defReason = curState.reason;
+      const activeOutcome = outcomes.find(o => o.id === curState.settlement_type) || outcomes[0];
+      const originInvoices = getItemOriginInvoices(it);
 
       const itemDiv = document.createElement('div');
       itemDiv.style.cssText = 'background:#FEF2F2;border:1px solid #FECACA;border-radius:10px;padding:10px;';
@@ -1686,6 +1852,18 @@ if (typeof document !== 'undefined' && !document.getElementById('kippe-spin-css'
         <p style="font-size:10px;color:#991B1B;margin:0 0 8px;">
           NF: <strong>${it.expected || 0}</strong> | Físico: <strong>${it.scanned || 0}</strong> | <span style="color:${diffColor};font-weight:900;">${diffLabel}</span>
         </p>
+        ${originInvoices.length > 0 ? `
+          <div style="margin-bottom:8px;">
+            <label style="display:block;font-size:9px;font-weight:900;color:#7F1D1D;text-transform:uppercase;margin-bottom:3px;">NF de Origem deste Item</label>
+            ${originInvoices.length > 1 ? `
+              <select data-origin-nf="${idx}" style="width:100%;height:33px;box-sizing:border-box;padding:0 8px;background:#fff;border:1px solid #FCA5A5;border-radius:7px;font-size:11px;font-weight:900;color:#7F1D1D;outline:none;">
+                ${originInvoices.map(inv => `<option value="${inv}" ${inv === curState.invoice_number ? 'selected' : ''}>NF ${inv}</option>`).join('')}
+              </select>
+            ` : `
+              <div style="font-size:10.5px;font-weight:900;color:#7F1D1D;background:#fff;border:1px solid #FECACA;border-radius:6px;padding:5px 8px;">NF ${originInvoices[0]}</div>
+            `}
+          </div>
+        ` : ''}
         <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;">
           ${['FALTA', 'AVARIA', 'PRECO', 'OUTRO'].map(r => `
             <button type="button" data-reason="${r}" data-idx="${idx}"
@@ -1695,12 +1873,17 @@ if (typeof document !== 'undefined' && !document.getElementById('kippe-spin-css'
         <div style="margin-bottom:8px;">
           <label style="display:block;font-size:9px;font-weight:900;color:#7F1D1D;text-transform:uppercase;margin-bottom:4px;">Desfecho Operacional / Financeiro</label>
           <select data-settlement="${idx}"
-            style="width:100%;height:36px;box-sizing:border-box;padding:0 8px;background:#FEF3C7;border:1.5px solid #FCD34D;border-radius:8px;font-size:10.5px;font-weight:900;color:#92400E;outline:none;">
-            ${outcomes.map(o => `<option value="${o.id}">${o.label}</option>`).join('')}
+            style="width:100%;height:36px;box-sizing:border-box;padding:0 8px;background:${activeOutcome.bg};border:1.5px solid ${activeOutcome.border};border-radius:8px;font-size:10.5px;font-weight:900;color:${activeOutcome.color};outline:none;">
+            ${outcomes.map(o => `<option value="${o.id}" ${o.id === curState.settlement_type ? 'selected' : ''}>${o.label}</option>`).join('')}
           </select>
         </div>
-        <div data-amt-wrap="${idx}" style="display:none;margin-bottom:8px;background:#FFFFFF;border:1px solid #CBD5E1;border-radius:8px;padding:8px;">
-          <label data-amt-label="${idx}" style="display:block;font-size:9px;font-weight:900;color:#334155;text-transform:uppercase;margin-bottom:4px;">Valor Ressarcido (R$)</label>
+        <div data-retnf-wrap="${idx}" style="display:${activeOutcome.askReturnNf ? 'block' : 'none'};margin-bottom:8px;background:#FFFBEB;border:1.5px solid #F59E0B;border-radius:8px;padding:8px;">
+          <label style="display:block;font-size:9px;font-weight:900;color:#92400E;text-transform:uppercase;margin-bottom:4px;">↩️ Nº da NF de Devolução *</label>
+          <input type="text" inputmode="numeric" data-retnf-input="${idx}" value="${curState.return_invoice_number}" placeholder="Ex: 1762001"
+            style="width:100%;height:34px;box-sizing:border-box;padding:0 8px;background:#fff;border:1px solid #F59E0B;border-radius:6px;font-size:12.5px;font-weight:900;color:#78350F;outline:none;">
+        </div>
+        <div data-amt-wrap="${idx}" style="display:${activeOutcome.askAmount ? 'block' : 'none'};margin-bottom:8px;background:#FFFFFF;border:1px solid #CBD5E1;border-radius:8px;padding:8px;">
+          <label data-amt-label="${idx}" style="display:block;font-size:9px;font-weight:900;color:#334155;text-transform:uppercase;margin-bottom:4px;">${activeOutcome.amtLabel || 'Valor Ressarcido (R$)'}</label>
           <div style="display:flex;gap:6px;align-items:center;">
             <input type="number" step="0.01" min="0" data-amt-input="${idx}" placeholder="0,00"
               style="flex:1;height:34px;box-sizing:border-box;padding:0 8px;border:1px solid #CBD5E1;border-radius:6px;font-size:12px;font-weight:900;color:#0F172A;outline:none;">
@@ -1710,7 +1893,7 @@ if (typeof document !== 'undefined' && !document.getElementById('kippe-spin-css'
               style="height:34px;padding:0 8px;background:#F1F5F9;border:1px solid #CBD5E1;border-radius:6px;font-size:9px;font-weight:900;color:#334155;cursor:pointer;">PIX</button>
           </div>
         </div>
-        <input type="text" data-notes="${idx}" placeholder="Observações (ex: motorista João, recibo, nova NF...)" style="width:100%;box-sizing:border-box;padding:7px 9px;background:#fff;border:1px solid #FCA5A5;border-radius:6px;font-size:11px;outline:none;">
+        <input type="text" data-notes="${idx}" value="${curState.notes}" placeholder="Observações (ex: motorista João, recibo, nova NF...)" style="width:100%;box-sizing:border-box;padding:7px 9px;background:#fff;border:1px solid #FCA5A5;border-radius:6px;font-size:11px;outline:none;">
       `;
       list.appendChild(itemDiv);
     });
@@ -1743,12 +1926,31 @@ if (typeof document !== 'undefined' && !document.getElementById('kippe-spin-css'
         sel.style.borderColor = cfg.border;
         sel.style.color = cfg.color;
 
+        const retWrap = list.querySelector(`[data-retnf-wrap="${idx}"]`);
+        if (retWrap) {
+          retWrap.style.display = cfg.askReturnNf ? 'block' : 'none';
+        }
+
         const amtWrap = list.querySelector(`[data-amt-wrap="${idx}"]`);
         const amtLabel = list.querySelector(`[data-amt-label="${idx}"]`);
         if (amtWrap) {
           amtWrap.style.display = cfg.askAmount ? 'block' : 'none';
           if (amtLabel && cfg.amtLabel) amtLabel.textContent = cfg.amtLabel;
         }
+      });
+    });
+
+    list.querySelectorAll('[data-origin-nf]').forEach(sel => {
+      sel.addEventListener('change', () => {
+        const idx = parseInt(sel.getAttribute('data-origin-nf'), 10);
+        reasons[idx].invoice_number = String(sel.value || '').trim();
+      });
+    });
+
+    list.querySelectorAll('[data-retnf-input]').forEach(inp => {
+      inp.addEventListener('input', () => {
+        const idx = parseInt(inp.getAttribute('data-retnf-input'), 10);
+        reasons[idx].return_invoice_number = String(inp.value || '').trim();
       });
     });
 
@@ -1783,6 +1985,13 @@ if (typeof document !== 'undefined' && !document.getElementById('kippe-spin-css'
       resolve(null);
     });
     document.getElementById('kippe-div-confirm').addEventListener('click', () => {
+      for (let i = 0; i < reasons.length; i++) {
+        if (reasons[i].settlement_type === 'NOTA_DEVOLUCAO' && !String(reasons[i].return_invoice_number || '').trim()) {
+          alert(`Informe o número da Nota de Devolução para o item "${reasons[i].name}".`);
+          list.querySelector(`[data-retnf-input="${i}"]`)?.focus();
+          return;
+        }
+      }
       modal.remove();
       resolve(reasons);
     });

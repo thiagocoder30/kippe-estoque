@@ -2495,12 +2495,16 @@ def _persist_receiving_divergences(
             pname = str(d.get('name') or sku).strip()
             reason = str(d.get('reason') or 'DIVERGENCIA_NAO_ESPECIFICADA').strip().upper()
             notes = str(d.get('notes') or '').strip()
+            return_inv = str(d.get('return_invoice_number') or '').strip()
+            if return_inv and f"NF Dev. #{return_inv}" not in notes:
+                notes = f"{notes} · NF Dev. #{return_inv}".lstrip(" ·")
 
             allowed_settlements = {
                 'CANHOTO_RETIDO',
                 'RESSARCIDO_NO_ATO',
                 'ABATIMENTO_BOLETO',
                 'REFATURAMENTO_NF',
+                'NOTA_DEVOLUCAO',
                 'SOBRA_DEVOLVIDA',
                 'BONIFICACAO_ACEITA',
                 'REGISTRADA',
@@ -2531,14 +2535,14 @@ def _persist_receiving_divergences(
                 'expected_qty, counted_qty, divergence_qty, reason, notes, '
                 'operator_id, operator_name, created_at, '
                 'status, pending_qty, parent_divergence_id, resolved_at, '
-                'settlement_type, settlement_amount'
-                ') VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)',
+                'settlement_type, settlement_amount, return_invoice_number'
+                ') VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?)',
                 (
                     sup_clean, sup_norm, inv_num, sku, pname,
                     exp_q, cnt_q, diff_q, reason, notes,
                     op_id or 'SYSTEM', op_name or op_id or 'SYSTEM', now_iso,
                     status_val, pending_qty_val,
-                    settlement_type, settlement_amount,
+                    settlement_type, settlement_amount, return_inv,
                 ),
             )
             saved_count += 1
@@ -4037,6 +4041,7 @@ def _get_kippe_db():
         ('resolved_at', 'TEXT', 'NULL'),
         ('settlement_type', 'TEXT', "'CANHOTO_RETIDO'"),
         ('settlement_amount', 'REAL', '0'),
+        ('return_invoice_number', 'TEXT', "''"),
     ]:
         try:
             if is_postgres_enabled():
@@ -4643,6 +4648,7 @@ def update_divergence_settlement(div_id: int):
         'RESSARCIDO_NO_ATO',
         'ABATIMENTO_BOLETO',
         'REFATURAMENTO_NF',
+        'NOTA_DEVOLUCAO',
         'SOBRA_DEVOLVIDA',
         'BONIFICACAO_ACEITA',
         'REGISTRADA',
@@ -4746,6 +4752,7 @@ def adjust_pending_queue_item(queue_id: int):
         'RESSARCIDO_NO_ATO',
         'ABATIMENTO_BOLETO',
         'REFATURAMENTO_NF',
+        'NOTA_DEVOLUCAO',
         'SOBRA_DEVOLVIDA',
         'BONIFICACAO_ACEITA',
         'REGISTRADA',

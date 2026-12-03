@@ -9234,8 +9234,10 @@ class KippeApplication {
                 const options = diffVal > 0 ? [
                     { id: 'SOBRA_DEVOLVIDA', label: '↩️ Sobra Devolvida ao Entregador' },
                     { id: 'BONIFICACAO_ACEITA', label: '🎁 Aceita como Bonificação' },
+                    { id: 'NOTA_DEVOLUCAO', label: '↩️ Nota de Devolução Emitida (NF-e Dev.)' },
                     { id: 'REFATURAMENTO_NF', label: '🔄 NF Será Refaturada / Complementada' },
                 ] : [
+                    { id: 'NOTA_DEVOLUCAO', label: '↩️ Nota de Devolução Emitida (NF-e Dev.)' },
                     { id: 'REFATURAMENTO_NF', label: '🔄 NF Será Refaturada (Retirar Item da NF)' },
                     { id: 'ABATIMENTO_BOLETO', label: '🧾 Abatimento no Boleto / Nota de Crédito' },
                     { id: 'RESSARCIDO_NO_ATO', label: '💵 Ressarcido no Ato pelo Entregador' },
@@ -9377,6 +9379,7 @@ class KippeApplication {
                                 <select id="adj-qitem-settlement" style="width:100%;height:38px;border:1.5px solid #86EFAC;background:#DCFCE7;border-radius:9px;padding:0 8px;font-size:11px;font-weight:900;color:#166534;">
                                     <option value="RESSARCIDO_NO_ATO" selected>💵 Ressarcido no Ato (Pago pelo Entregador)</option>
                                     <option value="ABATIMENTO_BOLETO">🧾 Abatimento no Boleto / Nota de Crédito</option>
+                                    <option value="NOTA_DEVOLUCAO">↩️ Nota de Devolução Emitida (NF-e Dev.)</option>
                                     <option value="REFATURAMENTO_NF">🔄 NF Será Refaturada (Retirar Item da NF)</option>
                                     <option value="CANHOTO_RETIDO">📌 Reter Canhoto (Entrega Complementar)</option>
                                 </select>
@@ -9517,6 +9520,7 @@ class KippeApplication {
                                 'RESOLVIDA': `<span style="display:inline-block;padding:2px 6px;border-radius:5px;background:#DCFCE7;color:#166534;border:1px solid #86EFAC;font-size:8px;font-weight:900;">✅ CANHOTO LIBERADO</span>`,
                                 'RESSARCIDO_NO_ATO': `<span style="display:inline-block;padding:2px 6px;border-radius:5px;background:#DCFCE7;color:#166534;border:1px solid #86EFAC;font-size:8px;font-weight:900;">💵 RESSARCIDO NO ATO${amtTag}</span>`,
                                 'ABATIMENTO_BOLETO': `<span style="display:inline-block;padding:2px 6px;border-radius:5px;background:#DBEAFE;color:#1E40AF;border:1px solid #93C5FD;font-size:8px;font-weight:900;">🧾 ABATIMENTO NO BOLETO${amtTag}</span>`,
+                                'NOTA_DEVOLUCAO': `<span style="display:inline-block;padding:2px 6px;border-radius:5px;background:#FFEDD5;color:#9A3412;border:1px solid #FDBA74;font-size:8px;font-weight:900;">↩️ NF DEVOLUÇÃO${d.return_invoice_number ? ' #' + esc(d.return_invoice_number) : ''}</span>`,
                                 'REFATURAMENTO_NF': `<span style="display:inline-block;padding:2px 6px;border-radius:5px;background:#F3E8FF;color:#6B21A8;border:1px solid #D8B4FE;font-size:8px;font-weight:900;">🔄 NF REFATURADA / SUBSTITUÍDA</span>`,
                                 'SOBRA_DEVOLVIDA': `<span style="display:inline-block;padding:2px 6px;border-radius:5px;background:#F1F5F9;color:#334155;border:1px solid #CBD5E1;font-size:8px;font-weight:900;">↩️ SOBRA DEVOLVIDA</span>`,
                                 'BONIFICACAO_ACEITA': `<span style="display:inline-block;padding:2px 6px;border-radius:5px;background:#CCFBF1;color:#115E59;border:1px solid #5EEAD4;font-size:8px;font-weight:900;">🎁 BONIFICAÇÃO ACEITA</span>`,
