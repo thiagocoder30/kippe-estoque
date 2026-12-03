@@ -919,28 +919,99 @@ if (typeof document !== 'undefined' && !document.getElementById('kippe-spin-css'
       if (nameField) nameField.value = target.name || '';
       setTimeout(() => (isBarcode ? nameField : eanField)?.focus(), 100);
 
-      document.getElementById('qc-save').onclick = async () => {
-        const newName = (document.getElementById('qc-name')?.value || '').trim();
+      const saveBtn = document.getElementById('qc-save');
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'SALVAR E ADICIONAR';
+
+      saveBtn.onclick = async () => {
+        if (saveBtn.disabled) return;
+        const newName = (document.getElementById('qc-name')?.value || '').trim().toUpperCase();
         if (!newName) { alert('O nome do produto é obrigatório.'); return; }
         const eanVal = (document.getElementById('qc-ean')?.value || '').trim();
         const internalVal = (document.getElementById('qc-internal-code')?.value || '').trim();
-        const finalCode = eanVal || internalVal || 'SKU-' + Date.now().toString().slice(-6);
+        const unitVal = (document.getElementById('qc-unit')?.value || 'UN').trim().toUpperCase();
+        const catVal = (document.getElementById('qc-category')?.value || '').trim();
 
-        const res = await fetch('/api/produto', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            id: finalCode,
-            name: newName,
-            ean: eanVal,
-            category: document.getElementById('qc-category')?.value || 'GERAL',
-            unit: document.getElementById('qc-unit')?.value || 'UN'
-          })
-        });
-        if (!res.ok) { alert('Erro ao cadastrar produto.'); return; }
-        qcModal.classList.add('hidden');
-        bindProductToOcrIndex(itemIndex, { sku: finalCode, name: newName, ean: eanVal });
+        const payload = {
+          name: newName,
+          ean: eanVal,
+          unit_of_measure: unitVal,
+          unit: unitVal,
+        };
+        if (internalVal) payload.id = internalVal;
+        if (catVal && catVal !== 'GERAL') {
+          payload.category_id = catVal;
+          payload.category = catVal;
+        }
+
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'SALVANDO...';
+        try {
+          const res = await fetch('/api/produto', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+
+          if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            const errMsg = String(errData.error || errData.message || '').trim();
+
+            // Se o EAN/código já existe no catálogo, localiza e vincula direto
+            if (res.status === 409 || /j[aá]\s*(cadastrad|exist)/i.test(errMsg)) {
+              let existing = (typeof fetchProduct === 'function')
+                ? await fetchProduct(eanVal || internalVal || newName)
+                : null;
+              if (!existing) {
+                const bmRes = await fetch('/api/catalog/batch-match', {
+                  method: 'POST',
+                  credentials: 'same-origin',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ items: [{ description: newName, ean: eanVal }] })
+                }).catch(() => null);
+                if (bmRes && bmRes.ok) {
+                  const bmData = await bmRes.json().catch(() => ({}));
+                  const top = bmData?.matches?.[0]?.[0];
+                  if (top && (top.ean_match || top.alias_match || (top.score || 0) >= 0.8)) {
+                    existing = top;
+                  }
+                }
+              }
+              if (existing && (existing.sku || existing.id)) {
+                qcModal.classList.add('hidden');
+                bindProductToOcrIndex(itemIndex, {
+                  sku: existing.sku || existing.id,
+                  name: existing.name || newName,
+                  ean: existing.ean || eanVal,
+                  pack_factor: existing.pack_factor || 1,
+                });
+                return;
+              }
+            }
+
+            alert(errMsg || `Erro ao cadastrar produto (HTTP ${res.status}).`);
+            return;
+          }
+
+          const okData = await res.json().catch(() => ({}));
+          const createdProd = okData.product || {};
+          const resolvedSku = createdProd.sku || createdProd.id || internalVal || eanVal || ('SKU-' + Date.now().toString().slice(-6));
+          const resolvedName = createdProd.name || newName;
+          const resolvedEan = createdProd.ean || eanVal;
+
+          qcModal.classList.add('hidden');
+          bindProductToOcrIndex(itemIndex, {
+            sku: resolvedSku,
+            name: resolvedName,
+            ean: resolvedEan,
+          });
+        } catch (netErr) {
+          alert('Falha de conexão ao salvar produto. Verifique a internet e tente novamente.');
+        } finally {
+          saveBtn.disabled = false;
+          saveBtn.textContent = 'SALVAR E ADICIONAR';
+        }
       };
     };
 
