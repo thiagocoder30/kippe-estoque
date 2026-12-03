@@ -117,36 +117,32 @@ class ManageStockUseCase:
                 "A descrição do produto é obrigatória."
             )
 
-        if not normalized_ean:
-            return Result.fail(
-                "O EAN é obrigatório para o cadastro operacional."
+        if normalized_ean:
+            get_by_ean = getattr(
+                self.repository,
+                "get_by_ean",
+                None,
             )
 
-        get_by_ean = getattr(
-            self.repository,
-            "get_by_ean",
-            None,
-        )
-
-        if callable(
-            get_by_ean
-        ):
-            existing = get_by_ean(
-                normalized_ean
-            )
-
-            if existing:
-                self._log_warn(
-                    f"Cadastro Bloqueado: EAN "
-                    f"[{normalized_ean}] já pertence ao "
-                    f"SKU [{existing.id}]. "
-                    f"Operador: [{op_id}]"
+            if callable(
+                get_by_ean
+            ):
+                existing = get_by_ean(
+                    normalized_ean
                 )
 
-                return Result.fail(
-                    "EAN já cadastrado no produto "
-                    f"[{existing.id}] {existing.name}."
-                )
+                if existing:
+                    self._log_warn(
+                        f"Cadastro Bloqueado: EAN "
+                        f"[{normalized_ean}] já pertence ao "
+                        f"SKU [{existing.id}]. "
+                        f"Operador: [{op_id}]"
+                    )
+
+                    return Result.fail(
+                        "EAN já cadastrado no produto "
+                        f"[{existing.id}] {existing.name}."
+                    )
 
         register_new_product = getattr(
             self.repository,

@@ -655,11 +655,6 @@ class SQLiteProductRepository:
             else None
         )
 
-        if not normalized_ean:
-            raise ValueError(
-                "O EAN é obrigatório para o cadastro operacional."
-            )
-
         with self._get_connection() as conn:
             # Serializa cadastros concorrentes enquanto o próximo
             # identificador é resolvido e persistido.
@@ -667,24 +662,25 @@ class SQLiteProductRepository:
                 "BEGIN IMMEDIATE"
             )
 
-            duplicate = conn.execute(
-                """
-                SELECT id, name
-                FROM products
-                WHERE ean = ?
-                LIMIT 1
-                """,
-                (
-                    normalized_ean,
-                ),
-            ).fetchone()
+            if normalized_ean:
+                duplicate = conn.execute(
+                    """
+                    SELECT id, name
+                    FROM products
+                    WHERE ean = ?
+                    LIMIT 1
+                    """,
+                    (
+                        (normalized_ean or None),
+                    ),
+                ).fetchone()
 
-            if duplicate:
-                raise ValueError(
-                    "EAN já cadastrado no produto "
-                    f"[{duplicate['id']}] "
-                    f"{duplicate['name']}."
-                )
+                if duplicate:
+                    raise ValueError(
+                        "EAN já cadastrado no produto "
+                        f"[{duplicate['id']}] "
+                        f"{duplicate['name']}."
+                    )
 
             sequence_row = conn.execute(
                 """
@@ -744,7 +740,7 @@ class SQLiteProductRepository:
             product = Product(
                 id=candidate_sku,
                 name=normalized_name,
-                ean=normalized_ean,
+                ean=(normalized_ean or None),
                 quantity=0,
                 unit_of_measure=normalized_unit,
                 status=normalized_status,
@@ -769,7 +765,7 @@ class SQLiteProductRepository:
                 (
                     product.id,
                     product.name,
-                    product.ean,
+                    (product.ean or ""),
                     product.quantity,
                     product.unit_of_measure,
                     product.status,
