@@ -9478,6 +9478,202 @@ class KippeApplication {
         return card;
     }
 
+    async openEditProductCatalogModal() {
+        const prod = this.currentCatalogProduct;
+        if (!prod || !prod.id) return;
+
+        document.getElementById('kippe-edit-product-modal')?.remove();
+
+        const escSafe = (s) => String(s || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+
+        let categories = [];
+        try {
+            const catRes = await fetch('/api/categories', { credentials: 'same-origin' });
+            if (catRes.ok) {
+                const catData = await catRes.json();
+                categories = Array.isArray(catData) ? catData : (catData.categories || []);
+            }
+        } catch { /* fallback sem categorias */ }
+
+        const currentCat = String(prod.category_id || '').trim();
+        const currentUnit = String(prod.unit_of_measure || 'un').trim().toLowerCase();
+        const currentStatus = String(prod.status || 'ATIVO').trim().toUpperCase();
+
+        const overlay = document.createElement('div');
+        overlay.id = 'kippe-edit-product-modal';
+        overlay.style.cssText = 'position:fixed;inset:0;z-index:10080;background:rgba(15,23,42,0.78);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box;';
+
+        overlay.innerHTML = `
+            <div style="background:#FFFFFF;border-radius:16px;width:100%;max-width:410px;overflow:hidden;box-shadow:0 24px 48px rgba(15,23,42,0.45);border:1px solid #E2E8F0;">
+                <div style="background:#124191;border-bottom:3px solid #E31C24;color:#FFFFFF;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;">
+                    <div>
+                        <div style="font-size:9px;font-weight:900;text-transform:uppercase;color:#BFDBFE;letter-spacing:0.06em;">
+                            CADASTRO NO CATÁLOGO · ${escSafe(prod.id)}
+                        </div>
+                        <h3 style="font-size:14px;font-weight:900;margin:2px 0 0;text-transform:uppercase;letter-spacing:0.02em;">
+                            EDITAR PRODUTO
+                        </h3>
+                    </div>
+                    <button type="button" id="close-edit-prod-modal"
+                        style="width:32px;height:32px;border-radius:8px;border:1px solid rgba(255,255,255,0.25);background:rgba(255,255,255,0.12);color:#FFFFFF;font-size:13px;font-weight:900;cursor:pointer;">
+                        ✕
+                    </button>
+                </div>
+
+                <div style="padding:16px;display:flex;flex-direction:column;gap:12px;">
+                    <div>
+                        <label style="display:block;font-size:10px;font-weight:900;color:#6B7280;text-transform:uppercase;margin-bottom:4px;">
+                            EAN / Código de Barras
+                        </label>
+                        <div style="display:flex;gap:8px;">
+                            <input type="text" id="edit-prod-ean" inputmode="numeric" pattern="[0-9]*" value="${escSafe(prod.ean || '')}" placeholder="DIGITE O EAN NUMÉRICO"
+                                style="flex:1;min-width:0;height:40px;box-sizing:border-box;background:#F9FAFB;border:1.5px solid #D1D5DB;border-radius:10px;padding:0 12px;font-size:13px;font-family:monospace;font-weight:900;color:#111827;outline:none;">
+                            <button type="button" id="edit-prod-ean-focus"
+                                style="flex-shrink:0;height:40px;padding:0 12px;border-radius:10px;border:1.5px solid #BFDBFE;background:#EFF6FF;color:#124191;font-size:10px;font-weight:900;cursor:pointer;">
+                                123
+                            </button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label style="display:block;font-size:10px;font-weight:900;color:#6B7280;text-transform:uppercase;margin-bottom:4px;">
+                            Descrição do Produto
+                        </label>
+                        <input type="text" id="edit-prod-name" value="${escSafe(prod.name || '')}"
+                            style="width:100%;height:40px;box-sizing:border-box;background:#F9FAFB;border:1.5px solid #D1D5DB;border-radius:10px;padding:0 12px;font-size:12px;font-weight:900;text-transform:uppercase;color:#111827;outline:none;">
+                    </div>
+
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                        <div>
+                            <label style="display:block;font-size:10px;font-weight:900;color:#6B7280;text-transform:uppercase;margin-bottom:4px;">
+                                Unidade
+                            </label>
+                            <select id="edit-prod-unit"
+                                style="width:100%;height:40px;box-sizing:border-box;background:#F9FAFB;border:1.5px solid #D1D5DB;border-radius:10px;padding:0 8px;font-size:11.5px;font-weight:900;color:#111827;">
+                                <option value="un" ${currentUnit === 'un' ? 'selected' : ''}>UN</option>
+                                <option value="kg" ${currentUnit === 'kg' ? 'selected' : ''}>KG</option>
+                                <option value="lt" ${currentUnit === 'lt' ? 'selected' : ''}>LT</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label style="display:block;font-size:10px;font-weight:900;color:#6B7280;text-transform:uppercase;margin-bottom:4px;">
+                                Status
+                            </label>
+                            <select id="edit-prod-status"
+                                style="width:100%;height:40px;box-sizing:border-box;background:#F9FAFB;border:1.5px solid #D1D5DB;border-radius:10px;padding:0 8px;font-size:11.5px;font-weight:900;color:#111827;">
+                                <option value="ATIVO" ${currentStatus === 'ATIVO' ? 'selected' : ''}>ATIVO</option>
+                                <option value="INATIVO" ${currentStatus === 'INATIVO' ? 'selected' : ''}>INATIVO</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label style="display:block;font-size:10px;font-weight:900;color:#6B7280;text-transform:uppercase;margin-bottom:4px;">
+                            Categoria
+                        </label>
+                        <select id="edit-prod-category"
+                            style="width:100%;height:40px;box-sizing:border-box;background:#F9FAFB;border:1.5px solid #D1D5DB;border-radius:10px;padding:0 8px;font-size:11.5px;font-weight:900;color:#111827;">
+                            <option value="">SEM CATEGORIA</option>
+                            ${categories.map(c => {
+                                const cid = String(c.id || '');
+                                const cname = String(c.name || cid).toUpperCase();
+                                return `<option value="${escSafe(cid)}" ${cid === currentCat ? 'selected' : ''}>${escSafe(cname)}</option>`;
+                            }).join('')}
+                        </select>
+                    </div>
+
+                    <div id="edit-prod-err" style="display:none;background:#FEF2F2;border:1px solid #FECACA;color:#B91C1C;font-size:10px;font-weight:800;padding:8px 10px;border-radius:8px;"></div>
+
+                    <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:8px;margin-top:4px;">
+                        <button type="button" id="cancel-edit-prod-modal"
+                            style="background:#F3F4F6;color:#374151;border:1.5px solid #D1D5DB;border-radius:10px;padding:11px;font-size:10.5px;font-weight:900;text-transform:uppercase;cursor:pointer;">
+                            CANCELAR
+                        </button>
+                        <button type="button" id="submit-edit-prod-modal"
+                            style="background:#16A34A;color:#FFFFFF;border:none;border-radius:10px;padding:11px;font-size:10.5px;font-weight:900;text-transform:uppercase;cursor:pointer;">
+                            SALVAR ALTERAÇÕES
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(overlay);
+
+        const closeModal = () => overlay.remove();
+        document.getElementById('close-edit-prod-modal')?.addEventListener('click', closeModal);
+        document.getElementById('cancel-edit-prod-modal')?.addEventListener('click', closeModal);
+        overlay.addEventListener('click', (e) => { if (e.target === overlay) closeModal(); });
+
+        const eanInp = document.getElementById('edit-prod-ean');
+        document.getElementById('edit-prod-ean-focus')?.addEventListener('click', () => {
+            eanInp?.focus();
+            eanInp?.select();
+        });
+
+        document.getElementById('submit-edit-prod-modal')?.addEventListener('click', async (ev) => {
+            const btn = ev.currentTarget;
+            const errBox = document.getElementById('edit-prod-err');
+            const eanVal = String(eanInp?.value || '').trim();
+            const nameVal = String(document.getElementById('edit-prod-name')?.value || '').trim().toUpperCase();
+            const unitVal = String(document.getElementById('edit-prod-unit')?.value || 'un').trim();
+            const statusVal = String(document.getElementById('edit-prod-status')?.value || 'ATIVO').trim();
+            const catVal = String(document.getElementById('edit-prod-category')?.value || '').trim();
+
+            if (!nameVal) {
+                if (errBox) {
+                    errBox.textContent = 'Informe a descrição do produto.';
+                    errBox.style.display = 'block';
+                }
+                return;
+            }
+
+            btn.disabled = true;
+            btn.textContent = 'SALVANDO...';
+            try {
+                const res = await fetch(`/api/produto/${encodeURIComponent(prod.id)}`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'same-origin',
+                    body: JSON.stringify({
+                        ean: eanVal,
+                        name: nameVal,
+                        unit_of_measure: unitVal,
+                        status: statusVal,
+                        category_id: catVal,
+                    }),
+                });
+                const out = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    if (errBox) {
+                        errBox.textContent = out.error || 'Falha ao atualizar produto.';
+                        errBox.style.display = 'block';
+                    }
+                    btn.disabled = false;
+                    btn.textContent = 'SALVAR ALTERAÇÕES';
+                    return;
+                }
+
+                this.productsCache = null;
+                closeModal();
+                await this.fetchAndRenderSku(prod.id);
+                if (window.kippeModalAlert) {
+                    await window.kippeModalAlert(`Cadastro de ${prod.id} atualizado com sucesso!`, 'PRODUTO ATUALIZADO');
+                }
+            } catch (err) {
+                if (errBox) {
+                    errBox.textContent = 'Erro de rede: ' + (err.message || err);
+                    errBox.style.display = 'block';
+                }
+                btn.disabled = false;
+                btn.textContent = 'SALVAR ALTERAÇÕES';
+            }
+        });
+    }
+
     async fetchAndRenderSku(identifier) {
         document.getElementById('loader')?.classList.remove('hidden');
 

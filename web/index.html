@@ -513,9 +513,10 @@ if ('serviceWorker' in navigator) {
                 <button
                     id="btn-edit-product-catalog"
                     type="button"
-                    class="hidden w-full mt-2 bg-slate-800 text-white rounded-lg px-3 py-2.5 text-[10px] font-black tracking-wider active:scale-[0.98]"
+                    style="background:#EFF6FF;border:1.5px solid #124191;color:#124191;"
+                    class="hidden w-full mt-2 rounded-lg px-3 py-2.5 text-[10px] font-black tracking-wider active:scale-[0.98]"
                 >
-                    ✏️ EDITAR CADASTRO
+                    EDITAR CADASTRO
                 </button>
                 <button
                     id="btn-existing-stock-onboarding"
@@ -647,7 +648,7 @@ if ('serviceWorker' in navigator) {
                         01 • PRODUTO
                     </p>
 
-                    <div class="flex gap-1.5 mt-2">
+                    <div class="flex gap-2 mt-2">
                         <input
                             id="replenishment-product-input"
                             type="text"
@@ -655,7 +656,8 @@ if ('serviceWorker' in navigator) {
                             pattern="[0-9]*"
                             enterkeyhint="search"
                             autocomplete="off"
-                            class="flex-1 min-w-0 border border-gray-300 rounded-lg px-3 py-2.5 text-sm font-mono font-black uppercase outline-none focus:border-[#124191]"
+                            style="border:1.5px solid #CBD5E1;border-radius:10px;"
+                            class="flex-1 min-w-0 px-3 py-2.5 text-sm font-mono font-black uppercase outline-none focus:border-[#124191]"
                             placeholder="DIGITE EAN / SKU"
                         >
 
@@ -663,15 +665,19 @@ if ('serviceWorker' in navigator) {
                             id="btn-replenishment-keypad-toggle"
                             type="button"
                             title="Alternar teclado numérico / alfanumérico"
-                            class="shrink-0 bg-slate-100 border border-gray-300 text-slate-700 px-2.5 rounded-lg text-[9px] font-black active:scale-95"
+                            style="background:#EFF6FF;border:1.5px solid #BFDBFE;color:#124191;border-radius:10px;min-width:46px;"
+                            class="shrink-0 px-3 text-[10px] font-black active:scale-95"
                         >
                             123
                         </button>
+                    </div>
 
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;">
                         <button
                             id="btn-replenishment-search"
                             type="button"
-                            class="shrink-0 bg-emerald-600 text-white px-3 rounded-lg text-[10px] font-black active:scale-95 shadow-sm"
+                            style="background:#16A34A;color:#FFFFFF;border:none;border-radius:10px;padding:11px 12px;"
+                            class="text-[10px] font-black tracking-wider active:scale-95 shadow-sm"
                         >
                             BUSCAR
                         </button>
@@ -679,7 +685,8 @@ if ('serviceWorker' in navigator) {
                         <button
                             id="btn-replenishment-scanner"
                             type="button"
-                            class="shrink-0 bg-[#124191] text-white px-3 rounded-lg text-[10px] font-black active:scale-95 shadow-sm"
+                            style="background:#124191;color:#FFFFFF;border:none;border-radius:10px;padding:11px 12px;"
+                            class="text-[10px] font-black tracking-wider active:scale-95 shadow-sm"
                         >
                             BIPAR
                         </button>
@@ -2550,8 +2557,8 @@ if ('serviceWorker' in navigator) {
         </button>
     </nav>
 
-    <script src="/web/js/features/conference.js?v=37" type="module"></script>
-    <script src="/web/js/features/validity.js?v=37" type="module"></script>
+    <script src="/web/js/features/conference.js?v=38" type="module"></script>
+    <script src="/web/js/features/validity.js?v=38" type="module"></script>
     <script src="/web/js/app.js?v=sprint14_dedup_guard" type="module"></script>
     <script src="/web/js/product_search.js?v=canonical_1" type="module"></script>
 
