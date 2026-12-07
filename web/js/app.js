@@ -803,11 +803,7 @@ class KippeApplication {
         document.getElementById('estoquista-queue-modal')?.remove();
         const modal = document.createElement('div');
         modal.id = 'estoquista-queue-modal';
-        modal.style.cssText = 'position:fixed;inset:0;z-index:9990;background:rgba(15,23,42,0.78);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;padding:12px;box-sizing:border-box;';
-
-        const reqList = data.product_requests || [];
-        const confList = data.conferences || [];
-        const canhotoList = data.canhotos_retidos || [];
+        modal.style.cssText = 'position:fixed;inset:0;z-index:9990;background:rgba(15,23,42,0.78);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;padding:10px;box-sizing:border-box;';
 
         const escSafe = (s) => String(s || '')
             .replace(/&/g, '&amp;')
@@ -815,177 +811,135 @@ class KippeApplication {
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;');
 
-        const canhotoHtml = canhotoList.map(grp => `
-            <div style="border:1.5px solid #FDBA74;background:#FFF7ED;border-radius:12px;padding:11px;display:flex;flex-direction:column;gap:8px;">
-                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding-bottom:6px;border-bottom:1px solid #FED7AA;">
-                    <div style="min-width:0;flex:1;">
-                        <span style="display:inline-block;background:#EA580C;color:#FFFFFF;font-size:8.5px;font-weight:900;padding:2px 7px;border-radius:5px;text-transform:uppercase;">
-                            CANHOTO RETIDO · NF ${escSafe(grp.invoice_number || 'S/N')}
-                        </span>
-                        <p style="font-size:11px;font-weight:900;color:#0F172A;text-transform:uppercase;margin:4px 0 0;line-height:1.3;word-break:break-word;">
-                            ${escSafe(grp.supplier || 'FORNECEDOR')}
-                        </p>
-                    </div>
-                    <span style="font-size:9px;font-weight:900;color:#9A3412;background:#FFEDD5;border:1px solid #FDBA74;padding:3px 7px;border-radius:6px;white-space:nowrap;flex-shrink:0;">
-                        FALTA: ${Number(grp.total_pending || 0)}
-                    </span>
-                </div>
-                <div style="display:flex;flex-direction:column;gap:6px;">
-                    ${(grp.items || []).map(it => `
-                        <div style="background:#FFFFFF;border:1px solid #FED7AA;border-radius:9px;padding:9px;display:flex;flex-direction:column;gap:6px;">
-                            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
-                                <div style="min-width:0;flex:1;">
-                                    <p style="font-size:11px;font-weight:900;color:#1E293B;margin:0;line-height:1.25;text-transform:uppercase;word-break:break-word;">
-                                        ${escSafe(it.product_name || it.sku)}
-                                    </p>
-                                    <p style="font-size:9.5px;font-weight:700;color:#64748B;margin:2px 0 0;">
-                                        SKU: <strong>${escSafe(it.sku)}</strong> · NF: ${Number(it.expected_qty || 0)} · Rec: ${Number(it.counted_qty || 0)} · <span style="color:#C2410C;font-weight:900;">Falta: ${Number(it.pending_qty || 0)}</span>
-                                    </p>
-                                </div>
-                            </div>
-                            <button type="button"
-                                data-comp-open="${it.divergence_id}"
-                                data-comp-sku="${escSafe(it.sku)}"
-                                data-comp-name="${escSafe(it.product_name || it.sku)}"
-                                data-comp-nf="${escSafe(grp.invoice_number || 'S/N')}"
-                                data-comp-supplier="${escSafe(grp.supplier || '')}"
-                                data-comp-pending="${Number(it.pending_qty || 0)}"
-                                style="width:100%;background:#EA580C;color:#FFFFFF;border:none;border-radius:8px;padding:9px 10px;font-size:10px;font-weight:900;text-transform:uppercase;cursor:pointer;">
-                                📦 RECEBER COMPLEMENTO (SALDO: ${Number(it.pending_qty || 0)})
-                            </button>
-                        </div>
-                    `).join('')}
-                </div>
-            </div>
-        `).join('') || '<div style="background:#F8FAFC;border:1px dashed #CBD5E1;border-radius:10px;padding:12px;text-align:center;font-size:11px;font-weight:700;color:#64748B;">Nenhum canhoto retido pendente.</div>';
+        const normStr = (s) => String(s || '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase()
+            .trim();
 
-        const prodHtml = reqList.map(pr => `
-            <div data-pr-card="${pr.id}" style="border:1px solid #FDE68A;background:#FFFBEB;border-radius:12px;padding:11px;display:flex;flex-direction:column;gap:8px;">
-                <div>
-                    <span style="display:inline-block;background:#FEF3C7;color:#92400E;border:1px solid #FCD34D;font-size:8.5px;font-weight:900;text-transform:uppercase;padding:2px 6px;border-radius:5px;">
-                        SOLICITADO POR ${escSafe(pr.requested_by_name)}
-                    </span>
-                    <p style="font-size:12px;font-weight:900;color:#0F172A;text-transform:uppercase;margin:5px 0 2px;line-height:1.3;word-break:break-word;">
-                        ${escSafe(pr.raw_description)}
-                    </p>
-                    <p style="font-size:10px;font-weight:700;color:#475569;margin:0;line-height:1.35;">
-                        NF: <strong>${escSafe(pr.invoice_number || '-')}</strong> · ${escSafe(pr.supplier || '-')} · Qtd: <strong>${pr.nf_qty} × ${pr.pack_factor} UN</strong>
-                    </p>
-                </div>
-                <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;">
-                    <button type="button" data-pr-register="${pr.id}" data-pr-ean="${escSafe(pr.suggested_ean || '')}" data-pr-desc="${escSafe(pr.raw_description)}"
-                        style="background:#124191;color:#FFFFFF;border:none;border-radius:8px;padding:9px 10px;font-size:10px;font-weight:900;text-transform:uppercase;cursor:pointer;">
-                        + CADASTRAR PRODUTO
-                    </button>
-                    <button type="button" data-pr-discard="${pr.id}"
-                        style="background:#FFFFFF;color:#475569;border:1px solid #CBD5E1;border-radius:8px;padding:9px 12px;font-size:10px;font-weight:800;text-transform:uppercase;cursor:pointer;">
-                        DESCARTAR
-                    </button>
-                </div>
-            </div>
-        `).join('') || '<div style="background:#F8FAFC;border:1px dashed #CBD5E1;border-radius:10px;padding:12px;text-align:center;font-size:11px;font-weight:700;color:#64748B;">Nenhum produto novo pendente.</div>';
+        const getIsoDayBrt = (offsetDays = 0) => {
+            const dt = new Date(Date.now() + offsetDays * 86400000);
+            try {
+                return dt.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+            } catch {
+                return dt.toISOString().slice(0, 10);
+            }
+        };
 
-        const confHtml = confList.map(cf => `
-            <div style="border:1.5px solid #93C5FD;background:#EFF6FF;border-radius:12px;padding:11px;display:flex;flex-direction:column;gap:10px;">
-                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding-bottom:8px;border-bottom:1px solid #DBEAFE;">
-                    <div style="min-width:0;flex:1;">
-                        <span style="display:inline-block;background:#124191;color:#FFFFFF;font-size:9px;font-weight:900;padding:2px 7px;border-radius:5px;text-transform:uppercase;">
-                            NF ${cf.invoice_number || 'S/N'}
-                        </span>
-                        <p style="font-size:11px;font-weight:900;color:#0F172A;text-transform:uppercase;margin:4px 0 0;line-height:1.3;word-break:break-word;">
-                            ${cf.supplier}
-                        </p>
-                    </div>
-                    <span style="font-size:9px;font-weight:800;color:#334155;background:#FFFFFF;border:1px solid #CBD5E1;padding:3px 7px;border-radius:6px;white-space:nowrap;flex-shrink:0;">
-                        Por ${cf.submitted_by_name}
-                    </span>
-                </div>
+        const todayIso = getIsoDayBrt(0);
+        const yesterdayIso = getIsoDayBrt(-1);
+        const sevenDaysAgoIso = getIsoDayBrt(-6);
 
-                <div style="display:flex;flex-direction:column;gap:8px;">
-                    ${(cf.items || []).map((it, idx) => {
-                        const curSku = String(it.sku || '').trim().toUpperCase();
-                        const hasValidSku = Boolean(curSku && !curSku.startsWith('TEMP-'));
-                        const safeDescAttr = String(it.name || it.sku || '').replace(/"/g, '&quot;');
-                        const safeEanAttr = String(it.ean || '').replace(/"/g, '&quot;');
-                        const badgeBg = hasValidSku ? '#DCFCE7' : '#FEF3C7';
-                        const badgeColor = hasValidSku ? '#166534' : '#92400E';
-                        const badgeBorder = hasValidSku ? '#86EFAC' : '#FCD34D';
-                        const badgeText = hasValidSku ? ('\u2713 SKU: ' + curSku) : '\u26a0 SEM V\u00cdNCULO NO CAT\u00c1LOGO';
-                        const linkBtnBg = hasValidSku ? '#F1F5F9' : '#059669';
-                        const linkBtnColor = hasValidSku ? '#334155' : '#FFFFFF';
-                        const linkBtnBorder = hasValidSku ? '1px solid #CBD5E1' : 'none';
-                        const linkBtnLabel = hasValidSku ? 'TROCAR SKU' : 'VINCULAR PRODUTO';
-                        return `
-                        <div style="background:#FFFFFF;border:1px solid #DBEAFE;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;">
-                            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
-                                <p style="font-size:11px;font-weight:900;color:#1E293B;margin:0;line-height:1.3;flex:1;min-width:0;word-break:break-word;text-transform:uppercase;">
-                                    ${it.name || it.sku}
-                                </p>
-                                <span style="flex-shrink:0;background:#DBEAFE;color:#124191;font-size:10px;font-weight:900;padding:2px 7px;border-radius:6px;white-space:nowrap;">
-                                    ${it.quantity || it.scanned || 0} UN
-                                </span>
-                            </div>
-                            <div data-cf-sku-bar="${cf.id}:${idx}" style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
-                                <span data-cf-sku-badge style="display:inline-block;background:${badgeBg};color:${badgeColor};border:1px solid ${badgeBorder};font-size:9px;font-weight:900;padding:3px 7px;border-radius:6px;text-transform:uppercase;line-height:1.25;">
-                                    ${badgeText}
-                                </span>
-                                <button type="button" data-cf-link-sku="${cf.id}:${idx}" data-cf-item-desc="${safeDescAttr}" data-cf-item-ean="${safeEanAttr}"
-                                    style="background:${linkBtnBg};color:${linkBtnColor};border:${linkBtnBorder};border-radius:6px;padding:4px 8px;font-size:9px;font-weight:900;text-transform:uppercase;cursor:pointer;white-space:nowrap;">
-                                    ${linkBtnLabel}
-                                </button>
-                            </div>
-                            <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;">
-                                <div style="min-width:0;">
-                                    <label style="display:block;font-size:8.5px;font-weight:900;color:#64748B;text-transform:uppercase;margin-bottom:3px;">LOTE (OPC.)</label>
-                                    <input type="text" data-cf-batch="${cf.id}:${idx}" value="${it.batch_code || ''}" placeholder="EX: L123"
-                                        style="width:100%;height:36px;box-sizing:border-box;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:7px;padding:0 9px;font-size:11px;font-weight:800;text-transform:uppercase;color:#0F172A;outline:none;">
-                                </div>
-                                <div style="min-width:0;">
-                                    <label style="display:block;font-size:8.5px;font-weight:900;color:#64748B;text-transform:uppercase;margin-bottom:3px;">VALIDADE</label>
-                                    <div style="display:flex;align-items:center;gap:4px;">
-                                        <input type="${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? 'text' : 'date'}" data-cf-exp="${cf.id}:${idx}" value="${it.expiration_date || ''}" ${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? 'readonly' : ''}
-                                            style="flex:1;min-width:0;height:36px;box-sizing:border-box;background:${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#EEF2FF' : '#F8FAFC'};border:1px solid ${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#818CF8' : '#CBD5E1'};border-radius:7px;padding:0 6px;font-size:${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '9.5px' : '11px'};font-weight:900;color:${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#3730A3' : '#0F172A'};outline:none;">
-                                        <button type="button" data-cf-exp-indet="${cf.id}:${idx}"
-                                            onclick="window.kippeToggleIndeterminateInput && window.kippeToggleIndeterminateInput(this.previousElementSibling, this)"
-                                            title="Marcar validade indeterminada"
-                                            style="flex-shrink:0;height:36px;padding:0 7px;border-radius:7px;border:1px solid ${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#124191' : '#CBD5E1'};background:${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#124191' : '#F1F5F9'};color:${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#FFFFFF' : '#334155'};font-size:8.5px;font-weight:900;cursor:pointer;">
-                                            INDET.
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    `;
-                    }).join('')}
-                </div>
+        const extractDayKey = (rawCreatedAt) => {
+            const raw = String(rawCreatedAt || '').trim();
+            if (!raw) return 'SEM_DATA';
+            if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
+            if (/^\d{2}\/\d{2}\/\d{4}/.test(raw)) {
+                const [d, m, y] = raw.slice(0, 10).split('/');
+                return `${y}-${m}-${d}`;
+            }
+            return 'SEM_DATA';
+        };
 
-                <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding-top:2px;">
-                    <button type="button" data-cf-approve="${cf.id}"
-                        style="background:#16A34A;color:#FFFFFF;border:none;border-radius:9px;padding:11px 12px;font-size:10px;font-weight:900;text-transform:uppercase;box-shadow:0 2px 4px rgba(22,163,74,0.25);cursor:pointer;">
-                        ✅ APROVAR & ARMAZENAR
-                    </button>
-                    <button type="button" data-cf-reject="${cf.id}"
-                        style="background:#FFFFFF;color:#DC2626;border:1px solid #FECACA;border-radius:9px;padding:11px 12px;font-size:10px;font-weight:900;text-transform:uppercase;cursor:pointer;">
-                        REJEITAR
-                    </button>
-                </div>
-            </div>
-        `).join('') || '<div style="background:#F8FAFC;border:1px dashed #CBD5E1;border-radius:10px;padding:12px;text-align:center;font-size:11px;font-weight:700;color:#64748B;">Nenhuma conferência aguardando armazenagem.</div>';
+        const formatDayLabel = (dayKey) => {
+            if (!dayKey || dayKey === 'SEM_DATA') return 'Data não informada';
+            const [y, m, d] = dayKey.split('-');
+            const br = (y && m && d) ? `${d}/${m}/${y}` : dayKey;
+            if (dayKey === todayIso) return `${br} · HOJE`;
+            if (dayKey === yesterdayIso) return `${br} · ONTEM`;
+            return br;
+        };
+
+        const formatTimeShort = (rawCreatedAt) => {
+            const raw = String(rawCreatedAt || '').trim();
+            const m = raw.match(/[T\s](\d{2}:\d{2})/);
+            return m ? m[1] : '';
+        };
 
         const isEstoquistaModal = this.canManageCatalog();
+
+        const qState = {
+            reqList: Array.isArray(data.product_requests) ? [...data.product_requests] : [],
+            confList: Array.isArray(data.conferences) ? [...data.conferences] : [],
+            canhotoList: Array.isArray(data.canhotos_retidos) ? [...data.canhotos_retidos] : [],
+            search: '',
+            datePreset: '7D',
+            exactDate: '',
+            activeTab: isEstoquistaModal ? 'ALL' : 'CANHOTO',
+            collapsedDates: {},
+            collapsedNfs: {},
+            skuOverridesByConf: {},
+        };
+
+        // Se não há pendências nos últimos 7 dias mas há itens mais antigos, abre em ALL automaticamente
+        const hasRecentAny = [...qState.reqList, ...qState.confList, ...qState.canhotoList].some(rec => {
+            const dk = extractDayKey(rec.created_at);
+            return dk !== 'SEM_DATA' && dk >= sevenDaysAgoIso;
+        });
+        if (!hasRecentAny && (qState.reqList.length + qState.confList.length + qState.canhotoList.length) > 0) {
+            qState.datePreset = 'ALL';
+        }
+
+        const matchesDate = (rawCreatedAt) => {
+            if (qState.datePreset === 'ALL') return true;
+            const dk = extractDayKey(rawCreatedAt);
+            if (qState.datePreset === 'EXACT' && qState.exactDate) {
+                return dk === qState.exactDate;
+            }
+            if (qState.datePreset === 'TODAY') return dk === todayIso;
+            if (qState.datePreset === 'YESTERDAY') return dk === yesterdayIso;
+            if (qState.datePreset === '7D') {
+                return dk === 'SEM_DATA' || dk >= sevenDaysAgoIso;
+            }
+            return true;
+        };
+
+        const matchesSearchReq = (pr, qNorm) => {
+            if (!qNorm) return true;
+            const hay = normStr([
+                pr.raw_description,
+                pr.invoice_number,
+                pr.supplier,
+                pr.requested_by_name,
+                pr.suggested_ean,
+                pr.batch_code,
+            ].join(' '));
+            return hay.includes(qNorm);
+        };
+
+        const matchesSearchConf = (cf, qNorm) => {
+            if (!qNorm) return true;
+            const itemsTxt = (cf.items || []).map(it => `${it.name || ''} ${it.sku || ''} ${it.ean || ''} ${it.batch_code || ''}`).join(' ');
+            const hay = normStr([
+                cf.invoice_number,
+                cf.supplier,
+                cf.submitted_by_name,
+                itemsTxt,
+            ].join(' '));
+            return hay.includes(qNorm);
+        };
+
+        const matchesSearchCanhoto = (grp, qNorm) => {
+            if (!qNorm) return true;
+            const itemsTxt = (grp.items || []).map(it => `${it.product_name || ''} ${it.sku || ''}`).join(' ');
+            const hay = normStr([
+                grp.invoice_number,
+                grp.supplier,
+                itemsTxt,
+            ].join(' '));
+            return hay.includes(qNorm);
+        };
+
         const modalHeaderBg = isEstoquistaModal ? '#124191' : '#EA580C';
         const modalTitleText = isEstoquistaModal ? 'Fila do Estoquista / Armazenagem' : 'Canhotos Retidos / Complementos';
-        const modalSubText = isEstoquistaModal ? 'Cadastros solicitados e entradas conferidas' : 'Conferência de saldo faltante na doca';
-        const sectionTitleCanhoto = isEstoquistaModal
-            ? `3. Canhotos Retidos / Complementos (${canhotoList.length})`
-            : `Canhotos Retidos Aguardando Entrega (${canhotoList.length})`;
+        const modalSubText = isEstoquistaModal ? 'Pesquisa por item, NF, fornecedor e data de recebimento' : 'Conferência de saldo faltante na doca';
 
         modal.innerHTML = `
-            <div style="background:#FFFFFF;border-radius:16px;box-shadow:0 24px 48px rgba(15,23,42,0.4);width:100%;max-width:440px;max-height:88dvh;display:flex;flex-direction:column;overflow:hidden;border:1px solid #E2E8F0;">
-                <div style="background:${modalHeaderBg};color:#FFFFFF;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-shrink:0;">
+            <div style="background:#FFFFFF;border-radius:16px;box-shadow:0 24px 48px rgba(15,23,42,0.4);width:100%;max-width:460px;height:90dvh;max-height:90dvh;display:flex;flex-direction:column;overflow:hidden;border:1px solid #E2E8F0;">
+                <div style="background:${modalHeaderBg};color:#FFFFFF;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-shrink:0;">
                     <div style="min-width:0;">
                         <h3 style="font-size:13px;font-weight:900;text-transform:uppercase;margin:0;letter-spacing:0.03em;">${modalTitleText}</h3>
-                        <p style="font-size:10px;color:rgba(255,255,255,0.85);margin:2px 0 0;">${modalSubText}</p>
+                        <p style="font-size:9.5px;color:rgba(255,255,255,0.88);margin:2px 0 0;">${modalSubText}</p>
                     </div>
                     <button type="button" id="close-estoquista-queue"
                         style="width:32px;height:32px;border-radius:8px;border:1px solid rgba(255,255,255,0.25);background:rgba(255,255,255,0.12);color:#FFFFFF;font-size:15px;font-weight:900;display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer;">
@@ -993,36 +947,24 @@ class KippeApplication {
                     </button>
                 </div>
 
-                <div id="estoquista-queue-scroll" style="padding:14px;overflow-y:auto;flex:1;min-height:0;display:flex;flex-direction:column;gap:16px;-webkit-overflow-scrolling:touch;">
-                    ${isEstoquistaModal ? `
-                    <div style="display:flex;flex-direction:column;gap:8px;">
-                        <div style="display:flex;justify-content:space-between;align-items:center;">
-                            <h4 id="estoquista-req-section-title" style="font-size:10px;font-weight:900;text-transform:uppercase;color:#475569;margin:0;letter-spacing:0.04em;">
-                                1. Produtos Novos Solicitados (${reqList.length})
-                            </h4>
-                        </div>
-                        <div id="estoquista-req-list-wrap" style="display:flex;flex-direction:column;gap:8px;">${prodHtml}</div>
+                <!-- BARRA FIXA DE PESQUISA, DATA DE RECEBIMENTO E ABAS -->
+                <div style="background:#F8FAFC;border-bottom:1px solid #E2E8F0;padding:10px 12px;display:flex;flex-direction:column;gap:8px;flex-shrink:0;">
+                    <div style="position:relative;display:flex;align-items:center;">
+                        <span style="position:absolute;left:10px;font-size:12px;color:#64748B;pointer-events:none;">🔍</span>
+                        <input type="text" id="eq-search-input" placeholder="Buscar produto, NF, fornecedor ou EAN..."
+                            style="width:100%;height:36px;box-sizing:border-box;padding:0 32px 0 30px;background:#FFFFFF;border:1.5px solid #CBD5E1;border-radius:9px;font-size:11.5px;font-weight:800;color:#0F172A;outline:none;">
+                        <button type="button" id="eq-search-clear" title="Limpar busca"
+                            style="display:none;position:absolute;right:6px;width:24px;height:24px;border-radius:6px;border:none;background:#E2E8F0;color:#334155;font-size:11px;font-weight:900;cursor:pointer;align-items:center;justify-content:center;">
+                            ✕
+                        </button>
                     </div>
 
-                    <div style="display:flex;flex-direction:column;gap:8px;">
-                        <div style="display:flex;justify-content:space-between;align-items:center;">
-                            <h4 style="font-size:10px;font-weight:900;text-transform:uppercase;color:#475569;margin:0;letter-spacing:0.04em;">
-                                2. Conferências para Dar Entrada (${confList.length})
-                            </h4>
-                        </div>
-                        <div style="display:flex;flex-direction:column;gap:10px;">${confHtml}</div>
-                    </div>
-                    ` : ''}
+                    <div id="eq-date-bar" style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;"></div>
 
-                    <div style="display:flex;flex-direction:column;gap:8px;">
-                        <div style="display:flex;justify-content:space-between;align-items:center;">
-                            <h4 style="font-size:10px;font-weight:900;text-transform:uppercase;color:#9A3412;margin:0;letter-spacing:0.04em;">
-                                ${sectionTitleCanhoto}
-                            </h4>
-                        </div>
-                        <div style="display:flex;flex-direction:column;gap:10px;">${canhotoHtml}</div>
-                    </div>
+                    ${isEstoquistaModal ? `<div id="eq-tabs-bar" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;"></div>` : ''}
                 </div>
+
+                <div id="estoquista-queue-scroll" style="padding:12px;overflow-y:auto;flex:1;min-height:0;display:flex;flex-direction:column;gap:14px;-webkit-overflow-scrolling:touch;"></div>
             </div>
         `;
         document.body.appendChild(modal);
@@ -1063,114 +1005,94 @@ class KippeApplication {
 
             const closeBtnStyle = [
                 'width:32px;height:32px;border-radius:8px;',
-                'border:1px solid rgba(255,255,255,0.25);',
-                'background:rgba(255,255,255,0.12);color:#FFFFFF;',
-                'font-size:15px;font-weight:900;display:flex;',
-                'align-items:center;justify-content:center;flex-shrink:0;cursor:pointer;'
+                'background:rgba(255,255,255,0.16);border:none;',
+                'color:#FFFFFF;font-size:15px;font-weight:900;cursor:pointer;'
             ].join('');
 
             const bodyStyle = [
-                'padding:14px;display:flex;flex-direction:column;gap:12px;',
-                'overflow-y:auto;-webkit-overflow-scrolling:touch;'
+                'padding:14px 16px;overflow-y:auto;display:flex;',
+                'flex-direction:column;gap:12px;'
+            ].join('');
+
+            const rawBoxStyle = [
+                'background:#FFFBEB;border:1px solid #FDE68A;',
+                'border-radius:10px;padding:10px;'
             ].join('');
 
             const inpStyle = [
                 'width:100%;box-sizing:border-box;background:#F8FAFC;',
-                'border:1.5px solid #CBD5E1;border-radius:10px;padding:10px 12px;',
-                'font-size:13px;font-weight:900;color:#0F172A;',
-                'text-transform:uppercase;outline:none;'
+                'border:2px solid #CBD5E1;border-radius:10px;',
+                'padding:10px 12px;font-size:12px;font-weight:800;',
+                'color:#0F172A;outline:none;text-transform:uppercase;'
+            ].join('');
+
+            const ftrStyle = [
+                'padding:12px 16px;background:#F8FAFC;border-top:1px solid #E2E8F0;',
+                'display:grid;grid-template-columns:1fr 1.4fr;gap:8px;'
             ].join('');
 
             const cancelBtnStyle = [
-                'height:40px;background:#F1F5F9;color:#475569;',
-                'border:1px solid #CBD5E1;border-radius:10px;',
-                'font-size:11px;font-weight:900;text-transform:uppercase;cursor:pointer;'
+                'background:#FFFFFF;border:1px solid #CBD5E1;color:#475569;',
+                'font-size:11px;font-weight:900;padding:11px;border-radius:10px;',
+                'cursor:pointer;text-transform:uppercase;'
             ].join('');
 
             const confirmBtnStyle = [
-                'height:40px;background:#059669;color:#FFFFFF;border:none;',
-                'border-radius:10px;font-size:11px;font-weight:900;',
-                'text-transform:uppercase;letter-spacing:0.03em;',
-                'box-shadow:0 2px 6px rgba(5,150,105,0.25);cursor:pointer;'
+                'background:#059669;border:none;color:#FFFFFF;',
+                'font-size:11px;font-weight:900;padding:11px;border-radius:10px;',
+                'cursor:pointer;text-transform:uppercase;'
             ].join('');
-
-            const initVal = escHtml(String(sugEan || '').toUpperCase());
-            const itemTitle = escHtml(String(rawDesc || '').toUpperCase());
 
             overlay.innerHTML = `
                 <div style="${cardStyle}">
                     <div style="${hdrStyle}">
-                        <div style="min-width:0;">
-                            <h3 style="font-size:13px;font-weight:900;margin:0;letter-spacing:0.03em;">
-                                VINCULAR PRODUTO EXISTENTE
-                            </h3>
-                            <p style="font-size:10px;color:#BFDBFE;margin:2px 0 0;">
-                                DE-PARA NO CAT\u00c1LOGO SEM DUPLICAR SKU
-                            </p>
-                        </div>
-                        <button type="button" id="close-link-existing-modal" style="${closeBtnStyle}">
-                            \u2715
-                        </button>
-                    </div>
-
-                    <div style="${bodyStyle}">
-                        <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:12px;padding:10px 12px;">
-                            <span style="display:inline-block;background:#F59E0B;color:#FFFFFF;font-size:9px;font-weight:900;padding:2px 6px;border-radius:4px;">
-                                ITEM SOLICITADO NA NF
-                            </span>
-                            <p style="font-size:12px;font-weight:900;color:#1E293B;margin:5px 0 0;line-height:1.3;">
-                                ${itemTitle}
-                            </p>
-                        </div>
-
                         <div>
-                            <label for="kippe-link-existing-input"
-                                style="display:block;font-size:10px;font-weight:900;color:#475569;margin-bottom:5px;">
-                                BUSCAR POR SKU, EAN OU NOME NO CAT\u00c1LOGO
+                            <div style="font-size:10px;font-weight:900;color:#93C5FD;letter-spacing:0.06em;">FILA DE RECEBIMENTO</div>
+                            <div style="font-size:14px;font-weight:900;margin-top:2px;">VINCULAR A PRODUTO EXISTENTE</div>
+                        </div>
+                        <button type="button" id="kippe-link-close-btn" style="${closeBtnStyle}">✕</button>
+                    </div>
+                    <div style="${bodyStyle}">
+                        <div style="${rawBoxStyle}">
+                            <div style="font-size:9px;font-weight:900;color:#92400E;">ITEM SOLICITADO NA NF</div>
+                            <div style="font-size:11.5px;font-weight:900;color:#1E293B;margin-top:3px;word-break:break-word;">${escHtml(rawDesc || '-')}</div>
+                        </div>
+                        <div>
+                            <label style="display:block;font-size:10px;font-weight:900;color:#475569;margin-bottom:5px;">
+                                PESQUISE POR NOME, SKU OU EAN NO CATÁLOGO
                             </label>
-                            <input type="text" id="kippe-link-existing-input"
-                                value="${initVal}"
-                                placeholder="EX: SKU000041, EAN OU NOME DO PRODUTO..."
-                                autocomplete="off"
-                                style="${inpStyle}" />
+                            <input type="text" id="kippe-link-search-input" value="${escHtml(sugEan || rawDesc || '')}" placeholder="DIGITE SKU, EAN OU DESCRIÇÃO..." style="${inpStyle}">
                         </div>
-
-                        <div id="kippe-link-existing-suggestions"
-                            style="display:flex;flex-direction:column;gap:6px;max-height:190px;overflow-y:auto;">
-                            <div style="font-size:11px;font-weight:800;color:#64748B;text-align:center;padding:10px;">
-                                CARREGANDO CAT\u00c1LOGO...
-                            </div>
-                        </div>
-
-                        <div id="kippe-link-existing-error"
-                            style="display:none;background:#FEF2F2;border:1px solid #FECACA;color:#B91C1C;border-radius:10px;padding:9px 11px;font-size:11px;font-weight:800;">
-                        </div>
-
-                        <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:8px;margin-top:2px;">
-                            <button type="button" id="cancel-link-existing-modal" style="${cancelBtnStyle}">
-                                CANCELAR
-                            </button>
-                            <button type="button" id="confirm-link-existing-modal" style="${confirmBtnStyle}">
-                                CONFIRMAR V\u00cdNCULO
-                            </button>
-                        </div>
+                        <div id="kippe-link-suggestions" style="display:flex;flex-direction:column;gap:6px;max-height:220px;overflow-y:auto;"></div>
+                        <div id="kippe-link-error" style="display:none;background:#FEF2F2;border:1px solid #FECACA;color:#B91C1C;font-size:10px;font-weight:800;padding:8px 10px;border-radius:8px;"></div>
+                    </div>
+                    <div style="${ftrStyle}">
+                        <button type="button" id="kippe-link-cancel-btn" style="${cancelBtnStyle}">CANCELAR</button>
+                        <button type="button" id="kippe-link-confirm-btn" style="${confirmBtnStyle}">CONFIRMAR VÍNCULO</button>
                     </div>
                 </div>
             `;
 
             document.body.appendChild(overlay);
 
-            const inputEl = document.getElementById('kippe-link-existing-input');
-            const sugBox = document.getElementById('kippe-link-existing-suggestions');
-            const errBox = document.getElementById('kippe-link-existing-error');
-            const confirmBtn = document.getElementById('confirm-link-existing-modal');
+            const closeOverlay = () => overlay.remove();
+            document.getElementById('kippe-link-close-btn')?.addEventListener('click', closeOverlay);
+            document.getElementById('kippe-link-cancel-btn')?.addEventListener('click', closeOverlay);
+            overlay.addEventListener('click', (e) => {
+                if (e.target === overlay) closeOverlay();
+            });
 
-            let catalogCache = [];
+            const inputEl = document.getElementById('kippe-link-search-input');
+            const sugBox = document.getElementById('kippe-link-suggestions');
+            const errBox = document.getElementById('kippe-link-error');
+            const confirmBtn = document.getElementById('kippe-link-confirm-btn');
+
+            let catalogCache = Array.isArray(this.productsCache) ? this.productsCache : [];
             let selectedProduct = null;
 
             const showModalError = (msg) => {
                 if (!errBox) return;
-                errBox.textContent = String(msg || '').toUpperCase();
+                errBox.textContent = msg;
                 errBox.style.display = 'block';
             };
             const clearModalError = () => {
@@ -1179,75 +1101,59 @@ class KippeApplication {
                 errBox.style.display = 'none';
             };
 
-            const closeOverlay = () => overlay.remove();
-            document.getElementById('close-link-existing-modal')?.addEventListener('click', closeOverlay);
-            document.getElementById('cancel-link-existing-modal')?.addEventListener('click', closeOverlay);
-            overlay.addEventListener('click', (e) => {
-                if (e.target === overlay) closeOverlay();
-            });
-
-            const renderSuggestions = (queryText) => {
+            const renderSuggestions = (query) => {
                 if (!sugBox) return;
-                const q = String(queryText || '').trim().toUpperCase();
-                let matches = catalogCache;
-                if (q) {
-                    matches = catalogCache.filter(p =>
-                        String(p.id || '').toUpperCase().includes(q) ||
-                        String(p.ean || '').trim().includes(q) ||
-                        String(p.name || '').toUpperCase().includes(q)
-                    );
-                } else {
-                    const tokens = String(rawDesc || '').toUpperCase()
-                        .split(/[^A-Z0-9]+/)
-                        .filter(t => t.length >= 3);
-                    if (tokens.length) {
-                        const byTokens = catalogCache.filter(p => {
-                            const nm = String(p.name || '').toUpperCase();
-                            return tokens.some(tk => nm.includes(tk));
-                        });
-                        if (byTokens.length) matches = byTokens;
-                    }
+                const tokens = String(query || '').trim().toUpperCase().split(/\s+/).filter(t => t.length >= 2);
+                if (!tokens.length || !catalogCache.length) {
+                    sugBox.innerHTML = '<div style="font-size:10px;font-weight:700;color:#64748B;padding:6px 2px;">DIGITE PARA BUSCAR NO CATÁLOGO...</div>';
+                    return;
                 }
+                const matches = catalogCache
+                    .map(p => {
+                        const hay = `${p.id || ''} ${p.ean || ''} ${p.name || ''} ${p.short_name || ''}`.toUpperCase();
+                        let score = 0;
+                        for (const tk of tokens) {
+                            if (hay.includes(tk)) score += 1;
+                        }
+                        if (String(p.id || '').toUpperCase() === tokens[0] || String(p.ean || '').toUpperCase() === tokens[0]) {
+                            score += 5;
+                        }
+                        return { p, score };
+                    })
+                    .filter(x => x.score > 0)
+                    .sort((a, b) => b.score - a.score)
+                    .slice(0, 8);
 
-                const slice = matches.slice(0, 12);
-                if (!slice.length) {
-                    sugBox.innerHTML = [
-                        '<div style="font-size:11px;font-weight:800;color:#64748B;text-align:center;',
-                        'padding:10px;background:#F8FAFC;border-radius:10px;border:1px dashed #CBD5E1;">',
-                        'NENHUM PRODUTO ENCONTRADO PARA O FILTRO INFORMADO.</div>'
-                    ].join('');
+                if (!matches.length) {
+                    sugBox.innerHTML = '<div style="font-size:10px;font-weight:700;color:#94A3B8;padding:6px 2px;">NENHUM PRODUTO ENCONTRADO NO CATÁLOGO.</div>';
                     return;
                 }
 
-                sugBox.innerHTML = slice.map(p => {
-                    const isSel = selectedProduct && String(selectedProduct.id) === String(p.id);
-                    const bColor = isSel ? '#124191' : '#E2E8F0';
-                    const bgColor = isSel ? '#EFF6FF' : '#F8FAFC';
-                    const pName = escHtml(String(p.name || '').toUpperCase());
-                    const pSku = escHtml(String(p.id || '').toUpperCase());
-                    const pEan = p.ean ? `<span>EAN: ${escHtml(p.ean)}</span>` : '';
+                sugBox.innerHTML = matches.map(({ p }) => {
+                    const isSel = selectedProduct && selectedProduct.id === p.id;
+                    const rowStyle = [
+                        'text-align:left;width:100%;border-radius:10px;padding:9px 10px;cursor:pointer;',
+                        isSel ? 'background:#ECFDF5;border:2px solid #059669;' : 'background:#F8FAFC;border:1px solid #E2E8F0;'
+                    ].join('');
                     return `
-                        <button type="button" data-pick-sku="${pSku}"
-                            style="text-align:left;width:100%;padding:9px 11px;border-radius:10px;border:1.5px solid ${bColor};background:${bgColor};cursor:pointer;display:flex;flex-direction:column;gap:3px;text-transform:uppercase;">
-                            <div style="font-size:11px;font-weight:900;color:#0F172A;line-height:1.25;">${pName}</div>
-                            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:10px;font-weight:800;color:#475569;">
-                                <span style="background:#DBEAFE;color:#124191;padding:1px 6px;border-radius:4px;font-weight:900;">${pSku}</span>
-                                ${pEan}
-                                <span>\u2022 SALDO: ${Number(p.quantity || 0)} UN</span>
+                        <button type="button" data-pick-sku="${escHtml(p.id)}" style="${rowStyle}">
+                            <div style="font-size:11px;font-weight:900;color:#0F172A;word-break:break-word;">${escHtml(p.name || p.short_name || p.id)}</div>
+                            <div style="font-size:9.5px;font-weight:800;color:#475569;margin-top:2px;">
+                                SKU: ${escHtml(p.id)} · EAN: ${escHtml(p.ean || 'SEM EAN')} · ESTOQUE: ${Number(p.stock || 0)}
                             </div>
                         </button>
                     `;
                 }).join('');
 
-                sugBox.querySelectorAll('[data-pick-sku]').forEach(cardBtn => {
-                    cardBtn.addEventListener('click', () => {
-                        const pickedId = cardBtn.getAttribute('data-pick-sku');
+                sugBox.querySelectorAll('[data-pick-sku]').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const pickedId = btn.getAttribute('data-pick-sku');
                         const found = catalogCache.find(item => String(item.id) === String(pickedId));
                         if (found) {
                             selectedProduct = found;
-                            if (inputEl) inputEl.value = String(found.id || '').toUpperCase();
+                            if (inputEl) inputEl.value = found.id;
                             clearModalError();
-                            renderSuggestions(found.id);
+                            renderSuggestions(inputEl ? inputEl.value : found.id);
                         }
                     });
                 });
@@ -1255,50 +1161,28 @@ class KippeApplication {
 
             const submitLink = async () => {
                 clearModalError();
-                const rawVal = (inputEl?.value || '').trim();
-                const q = rawVal.toUpperCase();
-                if (!q && !selectedProduct) {
-                    showModalError('INFORME O SKU, EAN OU SELECIONE UM PRODUTO DA LISTA.');
-                    inputEl?.focus();
-                    return;
-                }
-
-                let prod = selectedProduct && (
-                    String(selectedProduct.id || '').toUpperCase() === q ||
-                    String(selectedProduct.ean || '').trim() === q
-                ) ? selectedProduct : null;
-
-                if (!prod && catalogCache.length) {
-                    prod = catalogCache.find(p =>
-                        String(p.id || '').toUpperCase() === q ||
-                        String(p.ean || '').trim() === q
+                const typed = String(inputEl?.value || '').trim().toUpperCase();
+                let target = selectedProduct;
+                if (!target && typed && catalogCache.length) {
+                    target = catalogCache.find(p =>
+                        String(p.id || '').toUpperCase() === typed ||
+                        String(p.ean || '').toUpperCase() === typed
                     ) || null;
                 }
-
-                if (!prod) {
-                    const rDirect = await fetch('/api/produto/' + encodeURIComponent(q), {
-                        credentials: 'same-origin'
-                    }).catch(() => null);
-                    if (rDirect && rDirect.ok) {
-                        const d = await rDirect.json();
-                        prod = d.product || d;
-                    }
-                }
-
-                if (!prod || !prod.id) {
-                    showModalError('PRODUTO N\u00c3O ENCONTRADO NO CAT\u00c1LOGO PARA: ' + q);
+                if (!target && !typed) {
+                    showModalError('SELECIONE UM PRODUTO DA LISTA OU INFORME O SKU / EAN.');
                     return;
                 }
-
                 if (confirmBtn) {
                     confirmBtn.disabled = true;
                     confirmBtn.textContent = 'VINCULANDO...';
                 }
-
                 try {
+                    const targetSku = target ? target.id : typed;
                     if (typeof onPickedCallback === 'function') {
-                        await onPickedCallback(prod);
+                        const resolvedProd = target || { id: targetSku, name: targetSku, ean: '' };
                         closeOverlay();
+                        await onPickedCallback(resolvedProd);
                         return;
                     }
                     const rRes = await fetch(`/api/receiving/pending/${reqId}/resolve-product`, {
@@ -1307,9 +1191,9 @@ class KippeApplication {
                         credentials: 'same-origin',
                         body: JSON.stringify({
                             action: 'CADASTRADO',
-                            sku: prod.id,
-                            ean: prod.ean || sugEan,
-                            name: prod.name || rawDesc
+                            sku: targetSku,
+                            ean: target ? (target.ean || '') : '',
+                            name: target ? (target.name || '') : ''
                         })
                     });
                     if (!rRes.ok) {
@@ -1317,7 +1201,7 @@ class KippeApplication {
                         showModalError(errOut.error || 'FALHA AO VINCULAR PRODUTO EXISTENTE.');
                         if (confirmBtn) {
                             confirmBtn.disabled = false;
-                            confirmBtn.textContent = 'CONFIRMAR V\u00cdNCULO';
+                            confirmBtn.textContent = 'CONFIRMAR VÍNCULO';
                         }
                         return;
                     }
@@ -1329,7 +1213,7 @@ class KippeApplication {
                     showModalError('ERRO DE REDE AO VINCULAR: ' + (e.message || e));
                     if (confirmBtn) {
                         confirmBtn.disabled = false;
-                        confirmBtn.textContent = 'CONFIRMAR V\u00cdNCULO';
+                        confirmBtn.textContent = 'CONFIRMAR VÍNCULO';
                     }
                 }
             };
@@ -1371,379 +1255,950 @@ class KippeApplication {
             }, 40);
         };
 
-        modal.querySelectorAll('[data-pr-register]').forEach(regBtn => {
-            const reqId = regBtn.getAttribute('data-pr-register');
-            const sugEan = regBtn.getAttribute('data-pr-ean') || '';
-            const rawDesc = regBtn.getAttribute('data-pr-desc') || '';
-            const parentRow = regBtn.parentElement;
-            if (parentRow && !parentRow.querySelector('[data-pr-link-existing]')) {
-                parentRow.style.cssText += ';display:flex;flex-wrap:wrap;gap:8px;';
-                regBtn.style.cssText += ';flex:1 1 100%;height:38px;';
-
-                const discardBtn = parentRow.querySelector('[data-pr-discard]');
-                if (discardBtn) {
-                    discardBtn.style.cssText += ';flex:1 1 calc(50% - 4px);height:36px;display:inline-flex;align-items:center;justify-content:center;';
-                }
-
-                const linkBtn = document.createElement('button');
-                linkBtn.type = 'button';
-                linkBtn.setAttribute('data-pr-link-existing', reqId);
-                linkBtn.className = 'bg-emerald-600 text-white text-[10px] font-black uppercase py-2.5 px-2.5 rounded-lg shadow active:scale-95';
-                linkBtn.style.cssText = 'flex:1 1 calc(50% - 4px);height:36px;background:#059669;color:#FFFFFF;font-size:10px;font-weight:900;padding:0 8px;border-radius:8px;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;';
-                linkBtn.textContent = 'VINCULAR EXISTENTE';
-                linkBtn.addEventListener('click', () => openLinkExistingModal(reqId, sugEan, rawDesc));
-                parentRow.insertBefore(linkBtn, discardBtn || regBtn.nextSibling);
-            }
-        });
-
-        modal.querySelectorAll('[data-pr-register]').forEach(btn => {
-            btn.addEventListener('click', async () => {
-                const reqId = btn.getAttribute('data-pr-register');
-                const ean = btn.getAttribute('data-pr-ean') || '';
-                const desc = btn.getAttribute('data-pr-desc') || '';
-                const prObj = reqList.find(x => String(x.id) === String(reqId)) || {};
-                const ctx = {
-                    reqId,
-                    desc,
-                    supplier: prObj.supplier || '',
-                    invoice_number: prObj.invoice_number || '',
-                    nf_qty: Number(prObj.nf_qty || 1),
-                    pack_factor: Number(prObj.pack_factor || 1),
-                    batch_code: prObj.batch_code || '',
-                    expiration_date: prObj.expiration_date || '',
+        const renderFiltersBar = () => {
+            const dateBar = modal.querySelector('#eq-date-bar');
+            if (dateBar) {
+                const countForPreset = (preset) => {
+                    const allItems = [...qState.reqList, ...qState.confList, ...qState.canhotoList];
+                    return allItems.filter(rec => {
+                        const dk = extractDayKey(rec.created_at);
+                        if (preset === 'ALL') return true;
+                        if (preset === 'TODAY') return dk === todayIso;
+                        if (preset === 'YESTERDAY') return dk === yesterdayIso;
+                        if (preset === '7D') return dk === 'SEM_DATA' || dk >= sevenDaysAgoIso;
+                        return true;
+                    }).length;
                 };
-                this._pendingProductRequest = ctx;
-                this._lastReceivingContext = { ...ctx };
-                this._returnToEstoquistaQueueAfterPutaway = true;
-                modal.remove();
-                await this.openNewProductRegistration(ean);
-                const nameInput = document.getElementById('new-product-name');
-                if (nameInput && !nameInput.value) nameInput.value = desc;
-            });
-        });
 
-        modal.querySelectorAll('[data-pr-discard]').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const reqId = btn.getAttribute('data-pr-discard');
-                const prObj = reqList.find(x => String(x.id) === String(reqId)) || {};
+                const presets = [
+                    { id: 'TODAY', label: 'Hoje', count: countForPreset('TODAY') },
+                    { id: 'YESTERDAY', label: 'Ontem', count: countForPreset('YESTERDAY') },
+                    { id: '7D', label: '7 Dias', count: countForPreset('7D') },
+                    { id: 'ALL', label: 'Todas', count: countForPreset('ALL') },
+                ];
 
-                document.getElementById('kippe-discard-confirm-modal')?.remove();
-                const confirmOverlay = document.createElement('div');
-                confirmOverlay.id = 'kippe-discard-confirm-modal';
-                confirmOverlay.style.cssText = 'position:fixed;inset:0;z-index:10075;background:rgba(15,23,42,0.78);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;padding:16px;';
-
-                confirmOverlay.innerHTML = `
-                    <div style="background:#FFFFFF;border-radius:16px;width:100%;max-width:380px;overflow:hidden;box-shadow:0 24px 48px rgba(15,23,42,0.45);border:1px solid #E2E8F0;">
-                        <div style="background:#DC2626;color:#FFFFFF;padding:13px 16px;display:flex;justify-content:space-between;align-items:center;">
-                            <div>
-                                <div style="font-size:9px;font-weight:900;text-transform:uppercase;color:#FEE2E2;">CONFIRMAÇÃO DE DESCARTE</div>
-                                <h3 style="font-size:13px;font-weight:900;margin:2px 0 0;text-transform:uppercase;">DESCARTAR SOLICITAÇÃO?</h3>
-                            </div>
-                            <button type="button" id="close-discard-confirm-btn" style="background:rgba(255,255,255,0.2);border:none;color:#FFFFFF;width:30px;height:30px;border-radius:8px;font-weight:900;cursor:pointer;">✕</button>
-                        </div>
-                        <div style="padding:14px;display:flex;flex-direction:column;gap:12px;">
-                            <div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:10px;padding:10px;">
-                                <p style="font-size:11.5px;font-weight:900;color:#0F172A;margin:0;text-transform:uppercase;line-height:1.3;word-break:break-word;">
-                                    ${escSafe(prObj.raw_description || 'ITEM SOLICITADO')}
-                                </p>
-                                <p style="font-size:10px;font-weight:700;color:#64748B;margin:4px 0 0;">
-                                    NF: <strong>${escSafe(prObj.invoice_number || '-')}</strong> · ${escSafe(prObj.supplier || '-')}
-                                </p>
-                                <p style="font-size:10px;font-weight:700;color:#64748B;margin:2px 0 0;">
-                                    Qtd: <strong>${Number(prObj.nf_qty || 1)} × ${Number(prObj.pack_factor || 1)} UN</strong> · Solicitado por ${escSafe(prObj.requested_by_name || 'OPERADOR')}
-                                </p>
-                            </div>
-                            <p style="font-size:11px;font-weight:700;color:#334155;margin:0;line-height:1.4;">
-                                Deseja realmente descartar este item? Ele será removido da fila sem entrar no catálogo.
-                            </p>
-                            <div id="discard-confirm-err" style="display:none;background:#FEF2F2;border:1px solid #FECACA;color:#B91C1C;font-size:10px;font-weight:800;padding:8px;border-radius:8px;"></div>
-                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-                                <button type="button" id="cancel-discard-confirm-btn"
-                                    style="background:#F1F5F9;color:#334155;border:1px solid #CBD5E1;border-radius:10px;padding:11px;font-size:10.5px;font-weight:900;text-transform:uppercase;cursor:pointer;">
-                                    CANCELAR
-                                </button>
-                                <button type="button" id="submit-discard-confirm-btn"
-                                    style="background:#DC2626;color:#FFFFFF;border:none;border-radius:10px;padding:11px;font-size:10.5px;font-weight:900;text-transform:uppercase;cursor:pointer;">
-                                    🗑️ DESCARTAR
-                                </button>
-                            </div>
-                        </div>
+                dateBar.innerHTML = `
+                    ${presets.map(p => {
+                        const active = qState.datePreset === p.id;
+                        return `<button type="button" data-eq-date-preset="${p.id}"
+                            style="height:26px;padding:0 7px;border-radius:7px;font-size:9px;font-weight:900;text-transform:uppercase;cursor:pointer;white-space:nowrap;border:1px solid ${active ? '#124191' : '#CBD5E1'};background:${active ? '#124191' : '#FFFFFF'};color:${active ? '#FFFFFF' : '#334155'};">
+                            ${p.label} (${p.count})
+                        </button>`;
+                    }).join('')}
+                    <div style="display:inline-flex;align-items:center;gap:3px;margin-left:auto;">
+                        <input type="date" id="eq-date-exact" value="${escSafe(qState.exactDate)}" title="Filtrar por data exata de recebimento"
+                            style="height:26px;box-sizing:border-box;padding:0 5px;border-radius:7px;border:1px solid ${qState.datePreset === 'EXACT' ? '#124191' : '#CBD5E1'};background:${qState.datePreset === 'EXACT' ? '#DBEAFE' : '#FFFFFF'};color:#0F172A;font-size:9.5px;font-weight:900;outline:none;">
+                        ${qState.datePreset === 'EXACT' ? `<button type="button" id="eq-date-exact-clear" style="height:26px;padding:0 6px;border-radius:6px;border:1px solid #FCA5A5;background:#FEE2E2;color:#991B1B;font-size:9px;font-weight:900;cursor:pointer;">✕</button>` : ''}
                     </div>
                 `;
-                document.body.appendChild(confirmOverlay);
 
-                const closeConfirm = () => confirmOverlay.remove();
-                document.getElementById('close-discard-confirm-btn')?.addEventListener('click', closeConfirm);
-                document.getElementById('cancel-discard-confirm-btn')?.addEventListener('click', closeConfirm);
-                confirmOverlay.addEventListener('click', (e) => {
-                    if (e.target === confirmOverlay) closeConfirm();
+                dateBar.querySelectorAll('[data-eq-date-preset]').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        qState.datePreset = btn.getAttribute('data-eq-date-preset') || '7D';
+                        qState.exactDate = '';
+                        renderAll();
+                    });
                 });
 
-                document.getElementById('submit-discard-confirm-btn')?.addEventListener('click', async (ev) => {
-                    const submitBtn = ev.currentTarget;
-                    const errBox = document.getElementById('discard-confirm-err');
-                    submitBtn.disabled = true;
-                    submitBtn.textContent = 'DESCARTANDO...';
+                dateBar.querySelector('#eq-date-exact')?.addEventListener('change', (e) => {
+                    const val = String(e.target.value || '').trim();
+                    if (val) {
+                        qState.exactDate = val;
+                        qState.datePreset = 'EXACT';
+                    } else {
+                        qState.exactDate = '';
+                        qState.datePreset = '7D';
+                    }
+                    renderAll();
+                });
 
-                    try {
-                        const r = await fetch(`/api/receiving/pending/${reqId}/resolve-product`, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            credentials: 'same-origin',
-                            body: JSON.stringify({ action: 'DESCARTADO' })
-                        });
-                        if (!r.ok) {
-                            const out = await r.json().catch(() => ({}));
+                dateBar.querySelector('#eq-date-exact-clear')?.addEventListener('click', () => {
+                    qState.exactDate = '';
+                    qState.datePreset = '7D';
+                    renderAll();
+                });
+            }
+
+            const tabsBar = modal.querySelector('#eq-tabs-bar');
+            if (tabsBar && isEstoquistaModal) {
+                const qNorm = normStr(qState.search);
+                const reqCnt = qState.reqList.filter(pr => matchesDate(pr.created_at) && matchesSearchReq(pr, qNorm)).length;
+                const confCnt = qState.confList.filter(cf => matchesDate(cf.created_at) && matchesSearchConf(cf, qNorm)).length;
+                const canCnt = qState.canhotoList.filter(grp => matchesDate(grp.created_at) && matchesSearchCanhoto(grp, qNorm)).length;
+                const totalCnt = reqCnt + confCnt + canCnt;
+
+                const tabs = [
+                    { id: 'ALL', label: `Tudo (${totalCnt})` },
+                    { id: 'REQ', label: `Cadastros (${reqCnt})` },
+                    { id: 'CONF', label: `Entradas (${confCnt})` },
+                    { id: 'CANHOTO', label: `Canhotos (${canCnt})` },
+                ];
+
+                tabsBar.innerHTML = tabs.map(t => {
+                    const active = qState.activeTab === t.id;
+                    return `<button type="button" data-eq-tab="${t.id}"
+                        style="height:26px;padding:0 4px;border-radius:7px;font-size:8.5px;font-weight:900;text-transform:uppercase;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:1px solid ${active ? '#0F172A' : '#E2E8F0'};background:${active ? '#0F172A' : '#FFFFFF'};color:${active ? '#FFFFFF' : '#475569'};">
+                        ${t.label}
+                    </button>`;
+                }).join('');
+
+                tabsBar.querySelectorAll('[data-eq-tab]').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        qState.activeTab = btn.getAttribute('data-eq-tab') || 'ALL';
+                        renderAll();
+                    });
+                });
+            }
+        };
+
+        const renderGroupedRequestsHtml = (filteredReqs) => {
+            if (!filteredReqs.length) {
+                return '<div style="background:#F8FAFC;border:1px dashed #CBD5E1;border-radius:10px;padding:12px;text-align:center;font-size:11px;font-weight:700;color:#64748B;">Nenhum produto novo pendente para o filtro selecionado.</div>';
+            }
+
+            // Agrupa por Data de Recebimento -> (NF + Fornecedor)
+            const dateMap = new Map();
+            for (const pr of filteredReqs) {
+                const dk = extractDayKey(pr.created_at);
+                if (!dateMap.has(dk)) dateMap.set(dk, new Map());
+                const nfNum = String(pr.invoice_number || 'S/N').trim() || 'S/N';
+                const supName = String(pr.supplier || 'FORNECEDOR NÃO INFORMADO').trim().toUpperCase();
+                const nfKey = `${dk}||${nfNum}||${supName}`;
+                const nfMap = dateMap.get(dk);
+                if (!nfMap.has(nfKey)) {
+                    nfMap.set(nfKey, {
+                        nfKey,
+                        dayKey: dk,
+                        invoice_number: nfNum,
+                        supplier: supName,
+                        requested_by_name: pr.requested_by_name || '',
+                        items: [],
+                    });
+                }
+                nfMap.get(nfKey).items.push(pr);
+            }
+
+            const sortedDays = Array.from(dateMap.keys()).sort((a, b) => {
+                if (a === 'SEM_DATA') return 1;
+                if (b === 'SEM_DATA') return -1;
+                return b.localeCompare(a);
+            });
+
+            return sortedDays.map(dk => {
+                const nfGroups = Array.from(dateMap.get(dk).values());
+                const totalDayItems = nfGroups.reduce((acc, g) => acc + g.items.length, 0);
+                const isDateCollapsed = Boolean(qState.collapsedDates[dk]);
+
+                const nfGroupsHtml = isDateCollapsed ? '' : nfGroups.map(grp => {
+                    const isNfCollapsed = Boolean(qState.collapsedNfs[grp.nfKey]);
+                    const allIdsJson = escSafe(JSON.stringify(grp.items.map(x => x.id)));
+
+                    const itemsHtml = isNfCollapsed ? '' : `
+                        <div style="display:flex;flex-direction:column;gap:7px;margin-top:8px;">
+                            ${grp.items.map(pr => {
+                                const timeTag = formatTimeShort(pr.created_at);
+                                const eanTag = pr.suggested_ean ? ` · EAN: ${escSafe(pr.suggested_ean)}` : '';
+                                return `
+                                    <div data-pr-card="${pr.id}" style="background:#FFFFFF;border:1px solid #FDE68A;border-radius:9px;padding:9px;display:flex;flex-direction:column;gap:7px;">
+                                        <div>
+                                            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
+                                                <p style="font-size:11.5px;font-weight:900;color:#0F172A;text-transform:uppercase;margin:0;line-height:1.28;word-break:break-word;flex:1;">
+                                                    ${escSafe(pr.raw_description)}
+                                                </p>
+                                                <span style="flex-shrink:0;background:#FEF3C7;color:#92400E;border:1px solid #FCD34D;font-size:9px;font-weight:900;padding:2px 6px;border-radius:5px;white-space:nowrap;">
+                                                    ${pr.nf_qty} × ${pr.pack_factor} UN
+                                                </span>
+                                            </div>
+                                            <p style="font-size:9.5px;font-weight:700;color:#64748B;margin:3px 0 0;">
+                                                Por ${escSafe(pr.requested_by_name || '-')}${timeTag ? ` às ${timeTag}` : ''}${eanTag}
+                                            </p>
+                                        </div>
+                                        <div style="display:grid;grid-template-columns:1.25fr 1fr auto;gap:5px;">
+                                            <button type="button" data-pr-register="${pr.id}" data-pr-ean="${escSafe(pr.suggested_ean || '')}" data-pr-desc="${escSafe(pr.raw_description)}"
+                                                style="height:33px;background:#124191;color:#FFFFFF;border:none;border-radius:7px;padding:0 8px;font-size:9.5px;font-weight:900;text-transform:uppercase;cursor:pointer;white-space:nowrap;">
+                                                + CADASTRAR
+                                            </button>
+                                            <button type="button" data-pr-link-existing="${pr.id}" data-pr-ean="${escSafe(pr.suggested_ean || '')}" data-pr-desc="${escSafe(pr.raw_description)}"
+                                                style="height:33px;background:#059669;color:#FFFFFF;border:none;border-radius:7px;padding:0 7px;font-size:9px;font-weight:900;text-transform:uppercase;cursor:pointer;white-space:nowrap;">
+                                                VINCULAR
+                                            </button>
+                                            <button type="button" data-pr-discard="${pr.id}" title="Descartar solicitação"
+                                                style="height:33px;background:#FFFFFF;color:#DC2626;border:1px solid #FECACA;border-radius:7px;padding:0 8px;font-size:9px;font-weight:900;text-transform:uppercase;cursor:pointer;white-space:nowrap;">
+                                                ✕
+                                            </button>
+                                        </div>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                    `;
+
+                    return `
+                        <div style="border:1.5px solid #FCD34D;background:#FFFBEB;border-radius:11px;padding:10px;">
+                            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
+                                <button type="button" data-eq-toggle-nf="${escSafe(grp.nfKey)}"
+                                    style="flex:1;min-width:0;text-align:left;background:none;border:none;padding:0;cursor:pointer;">
+                                    <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                                        <span style="display:inline-block;background:#D97706;color:#FFFFFF;font-size:8.5px;font-weight:900;padding:2px 6px;border-radius:5px;text-transform:uppercase;">
+                                            NF ${escSafe(grp.invoice_number)}
+                                        </span>
+                                        <span style="font-size:9px;font-weight:900;color:#92400E;background:#FEF3C7;border:1px solid #FDE68A;padding:1px 6px;border-radius:5px;">
+                                            ${grp.items.length} item(ns) ${isNfCollapsed ? '▸' : '▾'}
+                                        </span>
+                                    </div>
+                                    <p style="font-size:10.5px;font-weight:900;color:#0F172A;margin:4px 0 0;text-transform:uppercase;line-height:1.25;word-break:break-word;">
+                                        ${escSafe(grp.supplier)}
+                                    </p>
+                                </button>
+                                <button type="button"
+                                    data-nf-discard-batch="${allIdsJson}"
+                                    data-nf-label="NF ${escSafe(grp.invoice_number)}"
+                                    data-nf-supplier="${escSafe(grp.supplier)}"
+                                    data-nf-date="${escSafe(formatDayLabel(dk))}"
+                                    title="Descartar todos os itens pendentes desta NF"
+                                    style="flex-shrink:0;height:28px;padding:0 7px;border-radius:7px;background:#FFFFFF;border:1px solid #FCA5A5;color:#B91C1C;font-size:8.5px;font-weight:900;text-transform:uppercase;cursor:pointer;white-space:nowrap;">
+                                    🗑️ NF
+                                </button>
+                            </div>
+                            ${itemsHtml}
+                        </div>
+                    `;
+                }).join('');
+
+                return `
+                    <div style="border:1px solid #E2E8F0;background:#F8FAFC;border-radius:12px;padding:9px;display:flex;flex-direction:column;gap:8px;">
+                        <button type="button" data-eq-toggle-date="${escSafe(dk)}"
+                            style="width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;background:#FFFFFF;border:1px solid #CBD5E1;border-radius:9px;padding:8px 10px;cursor:pointer;">
+                            <span style="font-size:10px;font-weight:900;color:#1E293B;text-transform:uppercase;">
+                                📅 ${escSafe(formatDayLabel(dk))}
+                            </span>
+                            <span style="font-size:9px;font-weight:900;color:#124191;background:#EFF6FF;border:1px solid #BFDBFE;padding:2px 7px;border-radius:6px;white-space:nowrap;">
+                                ${nfGroups.length} NF(s) · ${totalDayItems} item(ns) ${isDateCollapsed ? '▸' : '▾'}
+                            </span>
+                        </button>
+                        ${nfGroupsHtml}
+                    </div>
+                `;
+            }).join('');
+        };
+
+        const renderBody = () => {
+            const scrollBox = modal.querySelector('#estoquista-queue-scroll');
+            if (!scrollBox) return;
+
+            const qNorm = normStr(qState.search);
+            const filteredReqs = qState.reqList.filter(pr => matchesDate(pr.created_at) && matchesSearchReq(pr, qNorm));
+            const filteredConfs = qState.confList.filter(cf => matchesDate(cf.created_at) && matchesSearchConf(cf, qNorm));
+            const filteredCanhotos = qState.canhotoList.filter(grp => matchesDate(grp.created_at) && matchesSearchCanhoto(grp, qNorm));
+
+            // Se está buscando com filtro de data ativo e não achou nada, mas existe em TODAS as datas, oferece expansão rápida
+            let expandSearchBanner = '';
+            if (qNorm && qState.datePreset !== 'ALL') {
+                const allReqsMatch = qState.reqList.filter(pr => matchesSearchReq(pr, qNorm)).length;
+                const allConfsMatch = qState.confList.filter(cf => matchesSearchConf(cf, qNorm)).length;
+                const allCanMatch = qState.canhotoList.filter(grp => matchesSearchCanhoto(grp, qNorm)).length;
+                const totalAllDates = allReqsMatch + allConfsMatch + allCanMatch;
+                const totalFiltered = filteredReqs.length + filteredConfs.length + filteredCanhotos.length;
+                if (totalAllDates > totalFiltered) {
+                    expandSearchBanner = `
+                        <div style="background:#EFF6FF;border:1.5px solid #93C5FD;border-radius:10px;padding:9px 11px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                            <span style="font-size:10px;font-weight:800;color:#1E40AF;">
+                                Encontrados <strong>${totalAllDates}</strong> resultado(s) considerando datas anteriores.
+                            </span>
+                            <button type="button" id="eq-expand-all-dates"
+                                style="flex-shrink:0;background:#124191;color:#FFFFFF;border:none;border-radius:7px;padding:6px 9px;font-size:9px;font-weight:900;text-transform:uppercase;cursor:pointer;">
+                                VER TODAS
+                            </button>
+                        </div>
+                    `;
+                }
+            }
+
+            const prodGroupedHtml = renderGroupedRequestsHtml(filteredReqs);
+
+            const confHtml = filteredConfs.map(cf => {
+                const cfDay = formatDayLabel(extractDayKey(cf.created_at));
+                const cfTime = formatTimeShort(cf.created_at);
+                return `
+                <div style="border:1.5px solid #93C5FD;background:#EFF6FF;border-radius:12px;padding:11px;display:flex;flex-direction:column;gap:10px;">
+                    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding-bottom:8px;border-bottom:1px solid #DBEAFE;">
+                        <div style="min-width:0;flex:1;">
+                            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                                <span style="display:inline-block;background:#124191;color:#FFFFFF;font-size:9px;font-weight:900;padding:2px 7px;border-radius:5px;text-transform:uppercase;">
+                                    NF ${escSafe(cf.invoice_number || 'S/N')}
+                                </span>
+                                <span style="display:inline-block;background:#DBEAFE;color:#1E40AF;font-size:8.5px;font-weight:900;padding:2px 6px;border-radius:5px;">
+                                    📅 ${escSafe(cfDay)}${cfTime ? ` · ${cfTime}` : ''}
+                                </span>
+                            </div>
+                            <p style="font-size:11px;font-weight:900;color:#0F172A;text-transform:uppercase;margin:4px 0 0;line-height:1.3;word-break:break-word;">
+                                ${escSafe(cf.supplier)}
+                            </p>
+                        </div>
+                        <span style="font-size:9px;font-weight:800;color:#334155;background:#FFFFFF;border:1px solid #CBD5E1;padding:3px 7px;border-radius:6px;white-space:nowrap;flex-shrink:0;">
+                            Por ${escSafe(cf.submitted_by_name)}
+                        </span>
+                    </div>
+
+                    <div style="display:flex;flex-direction:column;gap:8px;">
+                        ${(cf.items || []).map((it, idx) => {
+                            const overrideSku = qState.skuOverridesByConf[cf.id]?.[String(idx)];
+                            const curSku = String(overrideSku || it.sku || '').trim().toUpperCase();
+                            const hasValidSku = Boolean(curSku && !curSku.startsWith('TEMP-'));
+                            const safeDescAttr = String(it.name || it.sku || '').replace(/"/g, '&quot;');
+                            const safeEanAttr = String(it.ean || '').replace(/"/g, '&quot;');
+                            const badgeBg = hasValidSku ? '#DCFCE7' : '#FEF3C7';
+                            const badgeColor = hasValidSku ? '#166534' : '#92400E';
+                            const badgeBorder = hasValidSku ? '#86EFAC' : '#FCD34D';
+                            const badgeText = hasValidSku ? ('✓ SKU: ' + curSku) : '⚠ SEM VÍNCULO NO CATÁLOGO';
+                            const linkBtnBg = hasValidSku ? '#F1F5F9' : '#059669';
+                            const linkBtnColor = hasValidSku ? '#334155' : '#FFFFFF';
+                            const linkBtnBorder = hasValidSku ? '1px solid #CBD5E1' : 'none';
+                            const linkBtnLabel = hasValidSku ? 'TROCAR SKU' : 'VINCULAR PRODUTO';
+                            return `
+                            <div style="background:#FFFFFF;border:1px solid #DBEAFE;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;">
+                                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+                                    <p style="font-size:11px;font-weight:900;color:#1E293B;margin:0;line-height:1.3;flex:1;min-width:0;word-break:break-word;text-transform:uppercase;">
+                                        ${escSafe(it.name || it.sku)}
+                                    </p>
+                                    <span style="flex-shrink:0;background:#DBEAFE;color:#124191;font-size:10px;font-weight:900;padding:2px 7px;border-radius:6px;white-space:nowrap;">
+                                        ${it.quantity || it.scanned || 0} UN
+                                    </span>
+                                </div>
+                                <div data-cf-sku-bar="${cf.id}:${idx}" style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                                    <span data-cf-sku-badge style="display:inline-block;background:${badgeBg};color:${badgeColor};border:1px solid ${badgeBorder};font-size:9px;font-weight:900;padding:3px 7px;border-radius:6px;text-transform:uppercase;line-height:1.25;">
+                                        ${badgeText}
+                                    </span>
+                                    <button type="button" data-cf-link-sku="${cf.id}:${idx}" data-cf-item-desc="${safeDescAttr}" data-cf-item-ean="${safeEanAttr}"
+                                        style="background:${linkBtnBg};color:${linkBtnColor};border:${linkBtnBorder};border-radius:6px;padding:4px 8px;font-size:9px;font-weight:900;text-transform:uppercase;cursor:pointer;white-space:nowrap;">
+                                        ${linkBtnLabel}
+                                    </button>
+                                </div>
+                                <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;">
+                                    <div style="min-width:0;">
+                                        <label style="display:block;font-size:8.5px;font-weight:900;color:#64748B;text-transform:uppercase;margin-bottom:3px;">LOTE (OPC.)</label>
+                                        <input type="text" data-cf-batch="${cf.id}:${idx}" value="${escSafe(it.batch_code || '')}" placeholder="EX: L123"
+                                            style="width:100%;height:36px;box-sizing:border-box;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:7px;padding:0 9px;font-size:11px;font-weight:800;text-transform:uppercase;color:#0F172A;outline:none;">
+                                    </div>
+                                    <div style="min-width:0;">
+                                        <label style="display:block;font-size:8.5px;font-weight:900;color:#64748B;text-transform:uppercase;margin-bottom:3px;">VALIDADE</label>
+                                        <div style="display:flex;align-items:center;gap:4px;">
+                                            <input type="${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? 'text' : 'date'}" data-cf-exp="${cf.id}:${idx}" value="${escSafe(it.expiration_date || '')}" ${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? 'readonly' : ''}
+                                                style="flex:1;min-width:0;height:36px;box-sizing:border-box;background:${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#EEF2FF' : '#F8FAFC'};border:1px solid ${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#818CF8' : '#CBD5E1'};border-radius:7px;padding:0 6px;font-size:${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '9.5px' : '11px'};font-weight:900;color:${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#3730A3' : '#0F172A'};outline:none;">
+                                            <button type="button" data-cf-exp-indet="${cf.id}:${idx}"
+                                                onclick="window.kippeToggleIndeterminateInput && window.kippeToggleIndeterminateInput(this.previousElementSibling, this)"
+                                                title="Marcar validade indeterminada"
+                                                style="flex-shrink:0;height:36px;padding:0 7px;border-radius:7px;border:1px solid ${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#124191' : '#CBD5E1'};background:${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#124191' : '#F1F5F9'};color:${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#FFFFFF' : '#334155'};font-size:8.5px;font-weight:900;cursor:pointer;">
+                                                INDET.
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                        }).join('')}
+                    </div>
+
+                    <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding-top:2px;">
+                        <button type="button" data-cf-approve="${cf.id}"
+                            style="background:#16A34A;color:#FFFFFF;border:none;border-radius:9px;padding:11px 12px;font-size:10px;font-weight:900;text-transform:uppercase;box-shadow:0 2px 4px rgba(22,163,74,0.25);cursor:pointer;">
+                            ✅ APROVAR & ARMAZENAR
+                        </button>
+                        <button type="button" data-cf-reject="${cf.id}"
+                            style="background:#FFFFFF;color:#DC2626;border:1px solid #FECACA;border-radius:9px;padding:11px 12px;font-size:10px;font-weight:900;text-transform:uppercase;cursor:pointer;">
+                            REJEITAR
+                        </button>
+                    </div>
+                </div>
+            `;
+            }).join('') || '<div style="background:#F8FAFC;border:1px dashed #CBD5E1;border-radius:10px;padding:12px;text-align:center;font-size:11px;font-weight:700;color:#64748B;">Nenhuma conferência aguardando armazenagem para este filtro.</div>';
+
+            const canhotoHtml = filteredCanhotos.map(grp => `
+                <div style="border:1.5px solid #FDBA74;background:#FFF7ED;border-radius:12px;padding:11px;display:flex;flex-direction:column;gap:8px;">
+                    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding-bottom:6px;border-bottom:1px solid #FED7AA;">
+                        <div style="min-width:0;flex:1;">
+                            <span style="display:inline-block;background:#EA580C;color:#FFFFFF;font-size:8.5px;font-weight:900;padding:2px 7px;border-radius:5px;text-transform:uppercase;">
+                                CANHOTO RETIDO · NF ${escSafe(grp.invoice_number || 'S/N')}
+                            </span>
+                            <p style="font-size:11px;font-weight:900;color:#0F172A;text-transform:uppercase;margin:4px 0 0;line-height:1.3;word-break:break-word;">
+                                ${escSafe(grp.supplier || 'FORNECEDOR')}
+                            </p>
+                        </div>
+                        <span style="font-size:9px;font-weight:900;color:#9A3412;background:#FFEDD5;border:1px solid #FDBA74;padding:3px 7px;border-radius:6px;white-space:nowrap;flex-shrink:0;">
+                            FALTA: ${Number(grp.total_pending || 0)}
+                        </span>
+                    </div>
+                    <div style="display:flex;flex-direction:column;gap:6px;">
+                        ${(grp.items || []).map(it => `
+                            <div style="background:#FFFFFF;border:1px solid #FED7AA;border-radius:9px;padding:9px;display:flex;flex-direction:column;gap:6px;">
+                                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
+                                    <div style="min-width:0;flex:1;">
+                                        <p style="font-size:11px;font-weight:900;color:#1E293B;margin:0;line-height:1.25;text-transform:uppercase;word-break:break-word;">
+                                            ${escSafe(it.product_name || it.sku)}
+                                        </p>
+                                        <p style="font-size:9.5px;font-weight:700;color:#64748B;margin:2px 0 0;">
+                                            SKU: <strong>${escSafe(it.sku)}</strong> · NF: ${Number(it.expected_qty || 0)} · Rec: ${Number(it.counted_qty || 0)} · <span style="color:#C2410C;font-weight:900;">Falta: ${Number(it.pending_qty || 0)}</span>
+                                        </p>
+                                    </div>
+                                </div>
+                                <button type="button"
+                                    data-comp-open="${it.divergence_id}"
+                                    data-comp-sku="${escSafe(it.sku)}"
+                                    data-comp-name="${escSafe(it.product_name || it.sku)}"
+                                    data-comp-nf="${escSafe(grp.invoice_number || 'S/N')}"
+                                    data-comp-supplier="${escSafe(grp.supplier || '')}"
+                                    data-comp-pending="${Number(it.pending_qty || 0)}"
+                                    style="width:100%;background:#EA580C;color:#FFFFFF;border:none;border-radius:8px;padding:9px 10px;font-size:10px;font-weight:900;text-transform:uppercase;cursor:pointer;">
+                                    📦 RECEBER COMPLEMENTO (SALDO: ${Number(it.pending_qty || 0)})
+                                </button>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `).join('') || '<div style="background:#F8FAFC;border:1px dashed #CBD5E1;border-radius:10px;padding:12px;text-align:center;font-size:11px;font-weight:700;color:#64748B;">Nenhum canhoto retido pendente para este filtro.</div>';
+
+            const showReq = isEstoquistaModal && (qState.activeTab === 'ALL' || qState.activeTab === 'REQ');
+            const showConf = isEstoquistaModal && (qState.activeTab === 'ALL' || qState.activeTab === 'CONF');
+            const showCanhoto = !isEstoquistaModal || (qState.activeTab === 'ALL' || qState.activeTab === 'CANHOTO');
+
+            const sectionTitleCanhoto = isEstoquistaModal
+                ? `3. Canhotos Retidos / Complementos (${filteredCanhotos.length})`
+                : `Canhotos Retidos Aguardando Entrega (${filteredCanhotos.length})`;
+
+            scrollBox.innerHTML = `
+                ${expandSearchBanner}
+                ${showReq ? `
+                <div style="display:flex;flex-direction:column;gap:8px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <h4 id="estoquista-req-section-title" style="font-size:10px;font-weight:900;text-transform:uppercase;color:#475569;margin:0;letter-spacing:0.04em;">
+                            1. Produtos Novos Solicitados (${filteredReqs.length})
+                        </h4>
+                    </div>
+                    <div id="estoquista-req-list-wrap" style="display:flex;flex-direction:column;gap:8px;">${prodGroupedHtml}</div>
+                </div>
+                ` : ''}
+
+                ${showConf ? `
+                <div style="display:flex;flex-direction:column;gap:8px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <h4 style="font-size:10px;font-weight:900;text-transform:uppercase;color:#475569;margin:0;letter-spacing:0.04em;">
+                            2. Conferências para Dar Entrada (${filteredConfs.length})
+                        </h4>
+                    </div>
+                    <div style="display:flex;flex-direction:column;gap:10px;">${confHtml}</div>
+                </div>
+                ` : ''}
+
+                ${showCanhoto ? `
+                <div style="display:flex;flex-direction:column;gap:8px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <h4 style="font-size:10px;font-weight:900;text-transform:uppercase;color:#9A3412;margin:0;letter-spacing:0.04em;">
+                            ${sectionTitleCanhoto}
+                        </h4>
+                    </div>
+                    <div style="display:flex;flex-direction:column;gap:10px;">${canhotoHtml}</div>
+                </div>
+                ` : ''}
+            `;
+
+            wireBodyEvents();
+        };
+
+        const renderAll = () => {
+            const scrollBox = modal.querySelector('#estoquista-queue-scroll');
+            const prevTop = scrollBox ? scrollBox.scrollTop : 0;
+            renderFiltersBar();
+            renderBody();
+            if (scrollBox) {
+                requestAnimationFrame(() => {
+                    scrollBox.scrollTop = prevTop;
+                });
+            }
+        };
+
+        const wireBodyEvents = () => {
+            modal.querySelector('#eq-expand-all-dates')?.addEventListener('click', () => {
+                qState.datePreset = 'ALL';
+                qState.exactDate = '';
+                renderAll();
+            });
+
+            modal.querySelectorAll('[data-eq-toggle-date]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const dk = btn.getAttribute('data-eq-toggle-date');
+                    qState.collapsedDates[dk] = !qState.collapsedDates[dk];
+                    renderBody();
+                });
+            });
+
+            modal.querySelectorAll('[data-eq-toggle-nf]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const nfk = btn.getAttribute('data-eq-toggle-nf');
+                    qState.collapsedNfs[nfk] = !qState.collapsedNfs[nfk];
+                    renderBody();
+                });
+            });
+
+            modal.querySelectorAll('[data-pr-link-existing]').forEach(linkBtn => {
+                linkBtn.addEventListener('click', () => {
+                    const reqId = linkBtn.getAttribute('data-pr-link-existing');
+                    const sugEan = linkBtn.getAttribute('data-pr-ean') || '';
+                    const rawDesc = linkBtn.getAttribute('data-pr-desc') || '';
+                    openLinkExistingModal(reqId, sugEan, rawDesc);
+                });
+            });
+
+            modal.querySelectorAll('[data-pr-register]').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const reqId = btn.getAttribute('data-pr-register');
+                    const ean = btn.getAttribute('data-pr-ean') || '';
+                    const desc = btn.getAttribute('data-pr-desc') || '';
+                    const prObj = qState.reqList.find(x => String(x.id) === String(reqId)) || {};
+                    const ctx = {
+                        reqId,
+                        desc,
+                        supplier: prObj.supplier || '',
+                        invoice_number: prObj.invoice_number || '',
+                        nf_qty: Number(prObj.nf_qty || 1),
+                        pack_factor: Number(prObj.pack_factor || 1),
+                        batch_code: prObj.batch_code || '',
+                        expiration_date: prObj.expiration_date || '',
+                    };
+                    this._pendingProductRequest = ctx;
+                    this._lastReceivingContext = { ...ctx };
+                    this._returnToEstoquistaQueueAfterPutaway = true;
+                    modal.remove();
+                    await this.openNewProductRegistration(ean);
+                    const nameInput = document.getElementById('new-product-name');
+                    if (nameInput && !nameInput.value) nameInput.value = desc;
+                });
+            });
+
+            modal.querySelectorAll('[data-pr-discard]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const reqId = btn.getAttribute('data-pr-discard');
+                    const prObj = qState.reqList.find(x => String(x.id) === String(reqId)) || {};
+
+                    document.getElementById('kippe-discard-confirm-modal')?.remove();
+                    const confirmOverlay = document.createElement('div');
+                    confirmOverlay.id = 'kippe-discard-confirm-modal';
+                    confirmOverlay.style.cssText = 'position:fixed;inset:0;z-index:10075;background:rgba(15,23,42,0.78);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;padding:16px;';
+
+                    confirmOverlay.innerHTML = `
+                        <div style="background:#FFFFFF;border-radius:16px;width:100%;max-width:380px;overflow:hidden;box-shadow:0 24px 48px rgba(15,23,42,0.45);border:1px solid #E2E8F0;">
+                            <div style="background:#DC2626;color:#FFFFFF;padding:13px 16px;display:flex;justify-content:space-between;align-items:center;">
+                                <div>
+                                    <div style="font-size:9px;font-weight:900;text-transform:uppercase;color:#FEE2E2;">CONFIRMAÇÃO DE DESCARTE</div>
+                                    <h3 style="font-size:13px;font-weight:900;margin:2px 0 0;text-transform:uppercase;">DESCARTAR SOLICITAÇÃO?</h3>
+                                </div>
+                                <button type="button" id="close-discard-confirm-btn" style="background:rgba(255,255,255,0.2);border:none;color:#FFFFFF;width:30px;height:30px;border-radius:8px;font-weight:900;cursor:pointer;">✕</button>
+                            </div>
+                            <div style="padding:14px;display:flex;flex-direction:column;gap:12px;">
+                                <div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:10px;padding:10px;">
+                                    <p style="font-size:11.5px;font-weight:900;color:#0F172A;margin:0;text-transform:uppercase;line-height:1.3;word-break:break-word;">
+                                        ${escSafe(prObj.raw_description || 'ITEM SOLICITADO')}
+                                    </p>
+                                    <p style="font-size:10px;font-weight:700;color:#64748B;margin:4px 0 0;">
+                                        NF: <strong>${escSafe(prObj.invoice_number || '-')}</strong> · ${escSafe(prObj.supplier || '-')}
+                                    </p>
+                                    <p style="font-size:10px;font-weight:700;color:#64748B;margin:2px 0 0;">
+                                        Qtd: <strong>${Number(prObj.nf_qty || 1)} × ${Number(prObj.pack_factor || 1)} UN</strong> · Solicitado por ${escSafe(prObj.requested_by_name || 'OPERADOR')}
+                                    </p>
+                                </div>
+                                <p style="font-size:11px;font-weight:700;color:#334155;margin:0;line-height:1.4;">
+                                    Deseja realmente descartar este item? Ele será removido da fila sem entrar no catálogo.
+                                </p>
+                                <div id="discard-confirm-err" style="display:none;background:#FEF2F2;border:1px solid #FECACA;color:#B91C1C;font-size:10px;font-weight:800;padding:8px;border-radius:8px;"></div>
+                                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                                    <button type="button" id="cancel-discard-confirm-btn"
+                                        style="background:#F1F5F9;color:#334155;border:1px solid #CBD5E1;border-radius:10px;padding:11px;font-size:10.5px;font-weight:900;text-transform:uppercase;cursor:pointer;">
+                                        CANCELAR
+                                    </button>
+                                    <button type="button" id="submit-discard-confirm-btn"
+                                        style="background:#DC2626;color:#FFFFFF;border:none;border-radius:10px;padding:11px;font-size:10.5px;font-weight:900;text-transform:uppercase;cursor:pointer;">
+                                        🗑️ DESCARTAR
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                    document.body.appendChild(confirmOverlay);
+
+                    const closeConfirm = () => confirmOverlay.remove();
+                    document.getElementById('close-discard-confirm-btn')?.addEventListener('click', closeConfirm);
+                    document.getElementById('cancel-discard-confirm-btn')?.addEventListener('click', closeConfirm);
+                    confirmOverlay.addEventListener('click', (e) => {
+                        if (e.target === confirmOverlay) closeConfirm();
+                    });
+
+                    document.getElementById('submit-discard-confirm-btn')?.addEventListener('click', async (ev) => {
+                        const submitBtn = ev.currentTarget;
+                        const errBox = document.getElementById('discard-confirm-err');
+                        submitBtn.disabled = true;
+                        submitBtn.textContent = 'DESCARTANDO...';
+
+                        try {
+                            const r = await fetch(`/api/receiving/pending/${reqId}/resolve-product`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                credentials: 'same-origin',
+                                body: JSON.stringify({ action: 'DESCARTADO' })
+                            });
+                            if (!r.ok) {
+                                const out = await r.json().catch(() => ({}));
+                                if (errBox) {
+                                    errBox.textContent = out.error || 'Falha ao descartar solicitação.';
+                                    errBox.style.display = 'block';
+                                }
+                                submitBtn.disabled = false;
+                                submitBtn.textContent = '🗑️ DESCARTAR';
+                                return;
+                            }
+
+                            closeConfirm();
+                            qState.reqList = qState.reqList.filter(x => String(x.id) !== String(reqId));
+                            renderAll();
+                            this.refreshEstoquistaPendingQueue();
+                        } catch (err) {
                             if (errBox) {
-                                errBox.textContent = out.error || 'Falha ao descartar solicitação.';
+                                errBox.textContent = 'Erro de rede: ' + (err.message || err);
                                 errBox.style.display = 'block';
                             }
                             submitBtn.disabled = false;
                             submitBtn.textContent = '🗑️ DESCARTAR';
-                            return;
                         }
+                    });
+                });
+            });
 
-                        const scrollBox = modal.querySelector('#estoquista-queue-scroll');
-                        const savedScrollTop = scrollBox ? scrollBox.scrollTop : 0;
+            modal.querySelectorAll('[data-nf-discard-batch]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    let ids = [];
+                    try {
+                        ids = JSON.parse(btn.getAttribute('data-nf-discard-batch') || '[]');
+                    } catch {
+                        ids = [];
+                    }
+                    if (!ids.length) return;
+                    const nfLabel = btn.getAttribute('data-nf-label') || 'NF';
+                    const nfSup = btn.getAttribute('data-nf-supplier') || '';
+                    const nfDate = btn.getAttribute('data-nf-date') || '';
 
-                        closeConfirm();
+                    document.getElementById('kippe-discard-confirm-modal')?.remove();
+                    const confirmOverlay = document.createElement('div');
+                    confirmOverlay.id = 'kippe-discard-confirm-modal';
+                    confirmOverlay.style.cssText = 'position:fixed;inset:0;z-index:10075;background:rgba(15,23,42,0.78);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;padding:16px;';
 
-                        const cardEl = modal.querySelector(`[data-pr-card="${reqId}"]`);
-                        if (cardEl) cardEl.remove();
+                    confirmOverlay.innerHTML = `
+                        <div style="background:#FFFFFF;border-radius:16px;width:100%;max-width:380px;overflow:hidden;box-shadow:0 24px 48px rgba(15,23,42,0.45);border:1px solid #E2E8F0;">
+                            <div style="background:#B91C1C;color:#FFFFFF;padding:13px 16px;display:flex;justify-content:space-between;align-items:center;">
+                                <div>
+                                    <div style="font-size:9px;font-weight:900;text-transform:uppercase;color:#FEE2E2;">HIGIENIZAÇÃO EM LOTE</div>
+                                    <h3 style="font-size:13px;font-weight:900;margin:2px 0 0;text-transform:uppercase;">DESCARTAR TODA A ${escSafe(nfLabel)}?</h3>
+                                </div>
+                                <button type="button" id="close-discard-confirm-btn" style="background:rgba(255,255,255,0.2);border:none;color:#FFFFFF;width:30px;height:30px;border-radius:8px;font-weight:900;cursor:pointer;">✕</button>
+                            </div>
+                            <div style="padding:14px;display:flex;flex-direction:column;gap:12px;">
+                                <div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:10px;padding:10px;">
+                                    <p style="font-size:11.5px;font-weight:900;color:#0F172A;margin:0;text-transform:uppercase;">
+                                        ${escSafe(nfLabel)} · ${ids.length} SOLICITAÇÃO(ÕES)
+                                    </p>
+                                    <p style="font-size:10px;font-weight:700;color:#64748B;margin:4px 0 0;">
+                                        ${escSafe(nfSup)} · ${escSafe(nfDate)}
+                                    </p>
+                                </div>
+                                <p style="font-size:11px;font-weight:700;color:#334155;margin:0;line-height:1.4;">
+                                    Todos os <strong>${ids.length}</strong> item(ns) pendentes de cadastro desta nota fiscal serão arquivados como descartados e registrados no log de auditoria.
+                                </p>
+                                <div id="discard-confirm-err" style="display:none;background:#FEF2F2;border:1px solid #FECACA;color:#B91C1C;font-size:10px;font-weight:800;padding:8px;border-radius:8px;"></div>
+                                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                                    <button type="button" id="cancel-discard-confirm-btn"
+                                        style="background:#F1F5F9;color:#334155;border:1px solid #CBD5E1;border-radius:10px;padding:11px;font-size:10.5px;font-weight:900;text-transform:uppercase;cursor:pointer;">
+                                        CANCELAR
+                                    </button>
+                                    <button type="button" id="submit-discard-confirm-btn"
+                                        style="background:#B91C1C;color:#FFFFFF;border:none;border-radius:10px;padding:11px;font-size:10.5px;font-weight:900;text-transform:uppercase;cursor:pointer;">
+                                        🗑️ DESCARTAR LOTE
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                    document.body.appendChild(confirmOverlay);
 
-                        const wrapEl = modal.querySelector('#estoquista-req-list-wrap');
-                        const remainingCount = wrapEl ? wrapEl.querySelectorAll('[data-pr-card]').length : 0;
-                        const titleEl = modal.querySelector('#estoquista-req-section-title');
-                        if (titleEl) {
-                            titleEl.textContent = `1. Produtos Novos Solicitados (${remainingCount})`;
-                        }
-                        if (wrapEl && remainingCount === 0) {
-                            wrapEl.innerHTML = '<div style="background:#F8FAFC;border:1px dashed #CBD5E1;border-radius:10px;padding:12px;text-align:center;font-size:11px;font-weight:700;color:#64748B;">Nenhum produto novo pendente.</div>';
-                        }
+                    const closeConfirm = () => confirmOverlay.remove();
+                    document.getElementById('close-discard-confirm-btn')?.addEventListener('click', closeConfirm);
+                    document.getElementById('cancel-discard-confirm-btn')?.addEventListener('click', closeConfirm);
+                    confirmOverlay.addEventListener('click', (e) => {
+                        if (e.target === confirmOverlay) closeConfirm();
+                    });
 
-                        if (scrollBox) {
-                            requestAnimationFrame(() => {
-                                scrollBox.scrollTop = savedScrollTop;
+                    document.getElementById('submit-discard-confirm-btn')?.addEventListener('click', async (ev) => {
+                        const submitBtn = ev.currentTarget;
+                        const errBox = document.getElementById('discard-confirm-err');
+                        submitBtn.disabled = true;
+                        submitBtn.textContent = 'DESCARTANDO...';
+
+                        try {
+                            const r = await fetch('/api/receiving/pending/resolve-product-batch', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                credentials: 'same-origin',
+                                body: JSON.stringify({ ids })
                             });
+                            if (!r.ok) {
+                                const out = await r.json().catch(() => ({}));
+                                if (errBox) {
+                                    errBox.textContent = out.error || 'Falha ao descartar lote.';
+                                    errBox.style.display = 'block';
+                                }
+                                submitBtn.disabled = false;
+                                submitBtn.textContent = '🗑️ DESCARTAR LOTE';
+                                return;
+                            }
+
+                            const idSet = new Set(ids.map(String));
+                            closeConfirm();
+                            qState.reqList = qState.reqList.filter(x => !idSet.has(String(x.id)));
+                            renderAll();
+                            this.refreshEstoquistaPendingQueue();
+                        } catch (err) {
+                            if (errBox) {
+                                errBox.textContent = 'Erro de rede: ' + (err.message || err);
+                                errBox.style.display = 'block';
+                            }
+                            submitBtn.disabled = false;
+                            submitBtn.textContent = '🗑️ DESCARTAR LOTE';
                         }
+                    });
+                });
+            });
 
-                        this.refreshEstoquistaPendingQueue();
-                    } catch (err) {
-                        if (errBox) {
-                            errBox.textContent = 'Erro de rede: ' + (err.message || err);
-                            errBox.style.display = 'block';
+            modal.querySelectorAll('[data-cf-link-sku]').forEach(linkBtn => {
+                linkBtn.addEventListener('click', () => {
+                    const pair = linkBtn.getAttribute('data-cf-link-sku') || '';
+                    const [cfId, idxStr] = pair.split(':');
+                    const itemDesc = linkBtn.getAttribute('data-cf-item-desc') || '';
+                    const itemEan = linkBtn.getAttribute('data-cf-item-ean') || '';
+                    openLinkExistingModal(null, itemEan, itemDesc, async (prod) => {
+                        qState.skuOverridesByConf[cfId] = qState.skuOverridesByConf[cfId] || {};
+                        qState.skuOverridesByConf[cfId][String(idxStr)] = prod.id;
+                        const bar = modal.querySelector(`[data-cf-sku-bar="${cfId}:${idxStr}"]`);
+                        const badge = bar?.querySelector('[data-cf-sku-badge]');
+                        if (badge) {
+                            badge.style.background = '#DCFCE7';
+                            badge.style.color = '#166534';
+                            badge.style.borderColor = '#86EFAC';
+                            badge.textContent = '✓ VINCULADO: ' + prod.id + ' - ' + String(prod.name || '').toUpperCase();
                         }
-                        submitBtn.disabled = false;
-                        submitBtn.textContent = '🗑️ DESCARTAR';
-                    }
+                        linkBtn.style.background = '#F1F5F9';
+                        linkBtn.style.color = '#334155';
+                        linkBtn.style.border = '1px solid #CBD5E1';
+                        linkBtn.textContent = 'TROCAR SKU';
+                    });
                 });
             });
-        });
 
-        const skuOverridesByConf = {};
-        modal.querySelectorAll('[data-cf-link-sku]').forEach(linkBtn => {
-            linkBtn.addEventListener('click', () => {
-                const pair = linkBtn.getAttribute('data-cf-link-sku') || '';
-                const [cfId, idxStr] = pair.split(':');
-                const itemDesc = linkBtn.getAttribute('data-cf-item-desc') || '';
-                const itemEan = linkBtn.getAttribute('data-cf-item-ean') || '';
-                openLinkExistingModal(null, itemEan, itemDesc, async (prod) => {
-                    skuOverridesByConf[cfId] = skuOverridesByConf[cfId] || {};
-                    skuOverridesByConf[cfId][String(idxStr)] = prod.id;
-                    const bar = modal.querySelector(`[data-cf-sku-bar="${cfId}:${idxStr}"]`);
-                    const badge = bar?.querySelector('[data-cf-sku-badge]');
-                    if (badge) {
-                        badge.style.background = '#DCFCE7';
-                        badge.style.color = '#166534';
-                        badge.style.borderColor = '#86EFAC';
-                        badge.textContent = '\u2713 VINCULADO: ' + prod.id + ' - ' + String(prod.name || '').toUpperCase();
-                    }
-                    linkBtn.style.background = '#F1F5F9';
-                    linkBtn.style.color = '#334155';
-                    linkBtn.style.border = '1px solid #CBD5E1';
-                    linkBtn.textContent = 'TROCAR SKU';
-                });
-            });
-        });
-
-        modal.querySelectorAll('[data-cf-approve]').forEach(btn => {
-            btn.addEventListener('click', async () => {
-                const cfId = btn.getAttribute('data-cf-approve');
-                const itemOverrides = {};
-                const skuOverrides = skuOverridesByConf[cfId] || {};
-                modal.querySelectorAll(`[data-cf-batch^="${cfId}:"]`).forEach(inp => {
-                    const idx = inp.getAttribute('data-cf-batch').split(':')[1];
-                    itemOverrides[idx] = itemOverrides[idx] || {};
-                    itemOverrides[idx].batch_code = inp.value.trim().toUpperCase();
-                });
-                modal.querySelectorAll(`[data-cf-exp^="${cfId}:"]`).forEach(inp => {
-                    const idx = inp.getAttribute('data-cf-exp').split(':')[1];
-                    itemOverrides[idx] = itemOverrides[idx] || {};
-                    itemOverrides[idx].expiration_date = inp.value;
-                });
-                btn.disabled = true;
-                const res = await fetch(`/api/receiving/pending/${cfId}/approve`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    credentials: 'same-origin',
-                    body: JSON.stringify({ item_overrides: itemOverrides, sku_overrides: skuOverrides })
-                });
-                const out = await res.json();
-                if (!res.ok) {
-                    await window.kippeModalAlert('❌ ' + (out.error || 'Falha ao aprovar conferência.'), 'VALIDAÇÃO PENDENTE');
-                    btn.disabled = false;
-                    return;
-                }
-                alert(`✅ Armazenagem confirmada! ${out.approved} item(ns) lançados no estoque.`);
-                modal.remove();
-                this.refreshEstoquistaPendingQueue();
-            });
-        });
-
-        modal.querySelectorAll('[data-cf-reject]').forEach(btn => {
-            btn.addEventListener('click', async () => {
-                const cfId = btn.getAttribute('data-cf-reject');
-                if (!confirm('Rejeitar esta conferência pendente?')) return;
-                await fetch(`/api/receiving/pending/${cfId}/reject`, {
-                    method: 'POST',
-                    credentials: 'same-origin'
-                });
-                modal.remove();
-                this.refreshEstoquistaPendingQueue();
-            });
-        });
-
-        modal.querySelectorAll('[data-comp-open]').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const divId = btn.getAttribute('data-comp-open');
-                const sku = btn.getAttribute('data-comp-sku') || '';
-                const prodName = btn.getAttribute('data-comp-name') || sku;
-                const nfNum = btn.getAttribute('data-comp-nf') || 'S/N';
-                const supplier = btn.getAttribute('data-comp-supplier') || '';
-                const pendingMax = Number(btn.getAttribute('data-comp-pending') || 0);
-
-                document.getElementById('kippe-complement-modal')?.remove();
-                const compOverlay = document.createElement('div');
-                compOverlay.id = 'kippe-complement-modal';
-                compOverlay.style.cssText = 'position:fixed;inset:0;z-index:10060;background:rgba(15,23,42,0.78);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;padding:16px;';
-
-                const defExp = new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10);
-                compOverlay.innerHTML = `
-                    <div style="background:#FFFFFF;border-radius:16px;width:100%;max-width:390px;overflow:hidden;box-shadow:0 24px 48px rgba(15,23,42,0.45);border:1px solid #E2E8F0;">
-                        <div style="background:#EA580C;color:#FFFFFF;padding:13px 16px;display:flex;justify-content:space-between;align-items:center;">
-                            <div>
-                                <div style="font-size:9px;font-weight:900;text-transform:uppercase;color:#FFEDD5;">CANHOTO RETIDO · NF ${escSafe(nfNum)}</div>
-                                <h3 style="font-size:13px;font-weight:900;margin:2px 0 0;text-transform:uppercase;">RECEBER COMPLEMENTO</h3>
-                            </div>
-                            <button type="button" id="close-comp-modal" style="background:rgba(255,255,255,0.2);border:none;color:#FFFFFF;width:30px;height:30px;border-radius:8px;font-weight:900;cursor:pointer;">✕</button>
-                        </div>
-                        <div style="padding:14px;display:flex;flex-direction:column;gap:10px;">
-                            <div style="background:#FFF7ED;border:1px solid #FDBA74;border-radius:10px;padding:10px;">
-                                <p style="font-size:11px;font-weight:900;color:#0F172A;margin:0;text-transform:uppercase;">${escSafe(prodName)}</p>
-                                <p style="font-size:10px;font-weight:700;color:#64748B;margin:3px 0 0;">SKU: <strong>${escSafe(sku)}</strong> · ${escSafe(supplier)}</p>
-                                <p style="font-size:10px;font-weight:900;color:#C2410C;margin:4px 0 0;">SALDO PENDENTE DO CANHOTO: ${pendingMax}</p>
-                            </div>
-                            <div>
-                                <label style="display:block;font-size:9.5px;font-weight:900;color:#334155;text-transform:uppercase;margin-bottom:4px;">Quantidade Recebida Agora</label>
-                                <input type="number" id="comp-qty-input" value="${pendingMax}" min="0.001" max="${pendingMax}" step="any"
-                                    style="width:100%;height:38px;border:1.5px solid #CBD5E1;border-radius:9px;padding:0 10px;font-size:14px;font-weight:900;color:#0F172A;box-sizing:border-box;">
-                            </div>
-                            ${isEstoquistaModal ? `
-                            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-                                <div>
-                                    <label style="display:block;font-size:9px;font-weight:900;color:#475569;text-transform:uppercase;margin-bottom:4px;">Lote (Opcional)</label>
-                                    <input type="text" id="comp-batch-input" placeholder="AUTO"
-                                        style="width:100%;height:36px;border:1px solid #CBD5E1;border-radius:8px;padding:0 8px;font-size:11px;font-weight:800;text-transform:uppercase;box-sizing:border-box;">
-                                </div>
-                                <div>
-                                    <label style="display:block;font-size:9px;font-weight:900;color:#475569;text-transform:uppercase;margin-bottom:4px;">Validade</label>
-                                    <input type="date" id="comp-exp-input" value="${defExp}"
-                                        style="width:100%;height:36px;border:1px solid #CBD5E1;border-radius:8px;padding:0 8px;font-size:11px;font-weight:800;box-sizing:border-box;">
-                                </div>
-                            </div>
-                            ` : `
-                            <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:8px;padding:8px 10px;font-size:10px;font-weight:700;color:#1E40AF;line-height:1.35;">
-                                Ao confirmar, o saldo do canhoto será abatido e o item seguirá para a fila de armazenagem do Estoquista.
-                            </div>
-                            `}
-                            <div id="comp-err-box" style="display:none;background:#FEF2F2;border:1px solid #FECACA;color:#B91C1C;font-size:10px;font-weight:800;padding:8px;border-radius:8px;"></div>
-                            <button type="button" id="confirm-comp-submit"
-                                style="width:100%;background:#16A34A;color:#FFFFFF;border:none;border-radius:10px;padding:12px;font-size:11px;font-weight:900;text-transform:uppercase;cursor:pointer;margin-top:2px;">
-                                ${isEstoquistaModal ? '✅ CONFIRMAR ENTRADA & ABATER SALDO' : '✅ REGISTRAR COMPLEMENTO & ENVIAR P/ ESTOQUISTA'}
-                            </button>
-                        </div>
-                    </div>
-                `;
-                document.body.appendChild(compOverlay);
-
-                const closeComp = () => compOverlay.remove();
-                document.getElementById('close-comp-modal')?.addEventListener('click', closeComp);
-                compOverlay.addEventListener('click', (e) => { if (e.target === compOverlay) closeComp(); });
-
-                document.getElementById('confirm-comp-submit')?.addEventListener('click', async (ev) => {
-                    const submitBtn = ev.currentTarget;
-                    const errBox = document.getElementById('comp-err-box');
-                    const qtyVal = Number(document.getElementById('comp-qty-input')?.value || 0);
-                    const batchVal = (document.getElementById('comp-batch-input')?.value || '').trim().toUpperCase();
-                    const expVal = (document.getElementById('comp-exp-input')?.value || '').trim();
-
-                    if (qtyVal <= 0 || qtyVal > pendingMax) {
-                        if (errBox) {
-                            errBox.textContent = `Informe uma quantidade entre 1 e ${pendingMax}.`;
-                            errBox.style.display = 'block';
-                        }
+            modal.querySelectorAll('[data-cf-approve]').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const cfId = btn.getAttribute('data-cf-approve');
+                    const itemOverrides = {};
+                    const skuOverrides = qState.skuOverridesByConf[cfId] || {};
+                    modal.querySelectorAll(`[data-cf-batch^="${cfId}:"]`).forEach(inp => {
+                        const idx = inp.getAttribute('data-cf-batch').split(':')[1];
+                        itemOverrides[idx] = itemOverrides[idx] || {};
+                        itemOverrides[idx].batch_code = inp.value.trim().toUpperCase();
+                    });
+                    modal.querySelectorAll(`[data-cf-exp^="${cfId}:"]`).forEach(inp => {
+                        const idx = inp.getAttribute('data-cf-exp').split(':')[1];
+                        itemOverrides[idx] = itemOverrides[idx] || {};
+                        itemOverrides[idx].expiration_date = inp.value;
+                    });
+                    btn.disabled = true;
+                    const res = await fetch(`/api/receiving/pending/${cfId}/approve`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        credentials: 'same-origin',
+                        body: JSON.stringify({ item_overrides: itemOverrides, sku_overrides: skuOverrides })
+                    });
+                    const out = await res.json();
+                    if (!res.ok) {
+                        await window.kippeModalAlert('❌ ' + (out.error || 'Falha ao aprovar conferência.'), 'VALIDAÇÃO PENDENTE');
+                        btn.disabled = false;
                         return;
                     }
-                    submitBtn.disabled = true;
-                    submitBtn.textContent = 'PROCESSANDO...';
-                    try {
-                        const r = await fetch(`/api/receiving/divergences/${divId}/complement`, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            credentials: 'same-origin',
-                            body: JSON.stringify({
-                                sku,
-                                quantity: qtyVal,
-                                batch_code: batchVal,
-                                expiration_date: expVal,
-                            }),
-                        });
-                        const out = await r.json().catch(() => ({}));
-                        if (!r.ok) {
+                    alert(`✅ Armazenagem confirmada! ${out.approved} item(ns) lançados no estoque.`);
+                    modal.remove();
+                    this.refreshEstoquistaPendingQueue();
+                });
+            });
+
+            modal.querySelectorAll('[data-cf-reject]').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const cfId = btn.getAttribute('data-cf-reject');
+                    if (!confirm('Rejeitar esta conferência pendente?')) return;
+                    await fetch(`/api/receiving/pending/${cfId}/reject`, {
+                        method: 'POST',
+                        credentials: 'same-origin'
+                    });
+                    modal.remove();
+                    this.refreshEstoquistaPendingQueue();
+                });
+            });
+
+            modal.querySelectorAll('[data-comp-open]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const divId = btn.getAttribute('data-comp-open');
+                    const sku = btn.getAttribute('data-comp-sku') || '';
+                    const prodName = btn.getAttribute('data-comp-name') || sku;
+                    const nfNum = btn.getAttribute('data-comp-nf') || 'S/N';
+                    const supplier = btn.getAttribute('data-comp-supplier') || '';
+                    const pendingMax = Number(btn.getAttribute('data-comp-pending') || 0);
+
+                    document.getElementById('kippe-complement-modal')?.remove();
+                    const compOverlay = document.createElement('div');
+                    compOverlay.id = 'kippe-complement-modal';
+                    compOverlay.style.cssText = 'position:fixed;inset:0;z-index:10060;background:rgba(15,23,42,0.78);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;padding:16px;';
+
+                    const defExp = new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10);
+                    compOverlay.innerHTML = `
+                        <div style="background:#FFFFFF;border-radius:16px;width:100%;max-width:390px;overflow:hidden;box-shadow:0 24px 48px rgba(15,23,42,0.45);border:1px solid #E2E8F0;">
+                            <div style="background:#EA580C;color:#FFFFFF;padding:13px 16px;display:flex;justify-content:space-between;align-items:center;">
+                                <div>
+                                    <div style="font-size:9px;font-weight:900;text-transform:uppercase;color:#FFEDD5;">CANHOTO RETIDO · NF ${escSafe(nfNum)}</div>
+                                    <h3 style="font-size:13px;font-weight:900;margin:2px 0 0;text-transform:uppercase;">RECEBER COMPLEMENTO</h3>
+                                </div>
+                                <button type="button" id="close-comp-modal" style="background:rgba(255,255,255,0.2);border:none;color:#FFFFFF;width:30px;height:30px;border-radius:8px;font-weight:900;cursor:pointer;">✕</button>
+                            </div>
+                            <div style="padding:14px;display:flex;flex-direction:column;gap:10px;">
+                                <div style="background:#FFF7ED;border:1px solid #FDBA74;border-radius:10px;padding:10px;">
+                                    <p style="font-size:11px;font-weight:900;color:#0F172A;margin:0;text-transform:uppercase;">${escSafe(prodName)}</p>
+                                    <p style="font-size:10px;font-weight:700;color:#64748B;margin:3px 0 0;">SKU: <strong>${escSafe(sku)}</strong> · ${escSafe(supplier)}</p>
+                                    <p style="font-size:10px;font-weight:900;color:#C2410C;margin:4px 0 0;">SALDO PENDENTE DO CANHOTO: ${pendingMax}</p>
+                                </div>
+                                <div>
+                                    <label style="display:block;font-size:9.5px;font-weight:900;color:#334155;text-transform:uppercase;margin-bottom:4px;">Quantidade Recebida Agora</label>
+                                    <input type="number" id="comp-qty-input" value="${pendingMax}" min="0.001" max="${pendingMax}" step="any"
+                                        style="width:100%;height:38px;border:1.5px solid #CBD5E1;border-radius:9px;padding:0 10px;font-size:14px;font-weight:900;color:#0F172A;box-sizing:border-box;">
+                                </div>
+                                ${isEstoquistaModal ? `
+                                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                                    <div>
+                                        <label style="display:block;font-size:9px;font-weight:900;color:#475569;text-transform:uppercase;margin-bottom:4px;">Lote (Opcional)</label>
+                                        <input type="text" id="comp-batch-input" placeholder="AUTO"
+                                            style="width:100%;height:36px;border:1px solid #CBD5E1;border-radius:8px;padding:0 8px;font-size:11px;font-weight:800;text-transform:uppercase;box-sizing:border-box;">
+                                    </div>
+                                    <div>
+                                        <label style="display:block;font-size:9px;font-weight:900;color:#475569;text-transform:uppercase;margin-bottom:4px;">Validade</label>
+                                        <input type="date" id="comp-exp-input" value="${defExp}"
+                                            style="width:100%;height:36px;border:1px solid #CBD5E1;border-radius:8px;padding:0 8px;font-size:11px;font-weight:800;box-sizing:border-box;">
+                                    </div>
+                                </div>
+                                ` : `
+                                <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:8px;padding:8px 10px;font-size:10px;font-weight:700;color:#1E40AF;line-height:1.35;">
+                                    Ao confirmar, o saldo do canhoto será abatido e o item seguirá para a fila de armazenagem do Estoquista.
+                                </div>
+                                `}
+                                <div id="comp-err-box" style="display:none;background:#FEF2F2;border:1px solid #FECACA;color:#B91C1C;font-size:10px;font-weight:800;padding:8px;border-radius:8px;"></div>
+                                <button type="button" id="confirm-comp-submit"
+                                    style="width:100%;background:#16A34A;color:#FFFFFF;border:none;border-radius:10px;padding:12px;font-size:11px;font-weight:900;text-transform:uppercase;cursor:pointer;margin-top:2px;">
+                                    ${isEstoquistaModal ? '✅ CONFIRMAR ENTRADA & ABATER SALDO' : '✅ REGISTRAR COMPLEMENTO & ENVIAR P/ ESTOQUISTA'}
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                    document.body.appendChild(compOverlay);
+
+                    const closeComp = () => compOverlay.remove();
+                    document.getElementById('close-comp-modal')?.addEventListener('click', closeComp);
+                    compOverlay.addEventListener('click', (e) => { if (e.target === compOverlay) closeComp(); });
+
+                    document.getElementById('confirm-comp-submit')?.addEventListener('click', async (ev) => {
+                        const submitBtn = ev.currentTarget;
+                        const errBox = document.getElementById('comp-err-box');
+                        const qtyVal = Number(document.getElementById('comp-qty-input')?.value || 0);
+                        const batchVal = (document.getElementById('comp-batch-input')?.value || '').trim().toUpperCase();
+                        const expVal = (document.getElementById('comp-exp-input')?.value || '').trim();
+
+                        if (qtyVal <= 0 || qtyVal > pendingMax) {
                             if (errBox) {
-                                errBox.textContent = out.error || 'Falha ao registrar complemento.';
+                                errBox.textContent = `Informe uma quantidade entre 1 e ${pendingMax}.`;
+                                errBox.style.display = 'block';
+                            }
+                            return;
+                        }
+                        submitBtn.disabled = true;
+                        submitBtn.textContent = 'PROCESSANDO...';
+                        try {
+                            const r = await fetch(`/api/receiving/divergences/${divId}/complement`, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                credentials: 'same-origin',
+                                body: JSON.stringify({
+                                    sku,
+                                    quantity: qtyVal,
+                                    batch_code: batchVal,
+                                    expiration_date: expVal,
+                                }),
+                            });
+                            const out = await r.json().catch(() => ({}));
+                            if (!r.ok) {
+                                if (errBox) {
+                                    errBox.textContent = out.error || 'Falha ao registrar complemento.';
+                                    errBox.style.display = 'block';
+                                }
+                                submitBtn.disabled = false;
+                                submitBtn.textContent = '✅ CONFIRMAR ENTRADA & ABATER SALDO';
+                                return;
+                            }
+                            closeComp();
+                            modal.remove();
+                            const statusMsg = out.queued_for_storage
+                                ? (out.canhoto_liberado
+                                    ? `✅ Canhoto liberado! Saldo pendente da NF ${nfNum} zerado e +${qtyVal} enviado para a fila de armazenagem do Estoquista.`
+                                    : `✅ Complemento de +${qtyVal} enviado para a fila do Estoquista! Saldo restante no canhoto: ${out.pending_after}.`)
+                                : (out.canhoto_liberado
+                                    ? `✅ Canhoto liberado! Saldo pendente da NF ${nfNum} zerado e +${qtyVal} lançado no estoque.`
+                                    : `✅ Complemento de +${qtyVal} lançado! Saldo restante no canhoto: ${out.pending_after}.`);
+                            if (window.kippeModalAlert) {
+                                await window.kippeModalAlert(statusMsg, 'COMPLEMENTO RECEBIDO');
+                            } else {
+                                alert(statusMsg);
+                            }
+                            await this.refreshEstoquistaPendingQueue();
+                        } catch (err) {
+                            if (errBox) {
+                                errBox.textContent = 'Erro de rede: ' + (err.message || err);
                                 errBox.style.display = 'block';
                             }
                             submitBtn.disabled = false;
                             submitBtn.textContent = '✅ CONFIRMAR ENTRADA & ABATER SALDO';
-                            return;
                         }
-                        closeComp();
-                        modal.remove();
-                        const statusMsg = out.queued_for_storage
-                            ? (out.canhoto_liberado
-                                ? `✅ Canhoto liberado! Saldo pendente da NF ${nfNum} zerado e +${qtyVal} enviado para a fila de armazenagem do Estoquista.`
-                                : `✅ Complemento de +${qtyVal} enviado para a fila do Estoquista! Saldo restante no canhoto: ${out.pending_after}.`)
-                            : (out.canhoto_liberado
-                                ? `✅ Canhoto liberado! Saldo pendente da NF ${nfNum} zerado e +${qtyVal} lançado no estoque.`
-                                : `✅ Complemento de +${qtyVal} lançado! Saldo restante no canhoto: ${out.pending_after}.`);
-                        if (window.kippeModalAlert) {
-                            await window.kippeModalAlert(statusMsg, 'COMPLEMENTO RECEBIDO');
-                        } else {
-                            alert(statusMsg);
-                        }
-                        await this.refreshEstoquistaPendingQueue();
-                    } catch (err) {
-                        if (errBox) {
-                            errBox.textContent = 'Erro de rede: ' + (err.message || err);
-                            errBox.style.display = 'block';
-                        }
-                        submitBtn.disabled = false;
-                        submitBtn.textContent = '✅ CONFIRMAR ENTRADA & ABATER SALDO';
-                    }
+                    });
                 });
             });
+        };
+
+        const searchInp = modal.querySelector('#eq-search-input');
+        const searchClr = modal.querySelector('#eq-search-clear');
+        searchInp?.addEventListener('input', () => {
+            qState.search = searchInp.value || '';
+            if (searchClr) {
+                searchClr.style.display = qState.search.trim() ? 'inline-flex' : 'none';
+            }
+            renderFiltersBar();
+            renderBody();
         });
+        searchClr?.addEventListener('click', () => {
+            qState.search = '';
+            if (searchInp) searchInp.value = '';
+            searchClr.style.display = 'none';
+            renderFiltersBar();
+            renderBody();
+            searchInp?.focus();
+        });
+
+        renderAll();
     }
 
     isSystemAdmin() {

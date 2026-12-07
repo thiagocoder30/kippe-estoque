@@ -4461,6 +4461,86 @@ def resolve_pending_product_request(req_id: int):
 
     return jsonify({'ok': True, 'status': new_status, 'sku': created_sku}), 200
 
+@app.route('/api/receiving/pending/resolve-product-batch', methods=['POST'])
+def resolve_pending_product_request_batch():
+    if not _has_valid_session():
+        return jsonify({'error': 'Operador não autenticado.'}), 401
+
+    op_id, op_name, op_role = _get_active_operator_context()
+    if not AccessControl.can_manage_operational_catalog(op_role):
+        return jsonify({'error': 'Autorização negada: apenas Estoquista ou Administrador pode resolver cadastros.'}), 403
+
+    data = request.json or {}
+    raw_ids = data.get('ids') or []
+    if not isinstance(raw_ids, list) or not raw_ids:
+        return jsonify({'error': 'Nenhuma solicitação selecionada.'}), 400
+
+    clean_ids = []
+    for x in raw_ids:
+        try:
+            v = int(x)
+            if v > 0:
+                clean_ids.append(v)
+        except Exception:
+            continue
+    clean_ids = sorted(set(clean_ids))
+    if not clean_ids:
+        return jsonify({'error': 'IDs inválidos.'}), 400
+
+    placeholders = ','.join(['?'] * len(clean_ids))
+    conn = _get_kippe_db()
+    updated = 0
+    sample_info = ''
+    try:
+        rows = conn.execute(
+            f"SELECT id, invoice_number, supplier, created_at FROM product_registration_requests WHERE status = 'PENDENTE' AND id IN ({placeholders})",
+            tuple(clean_ids),
+        ).fetchall()
+        if not rows:
+            return jsonify({'ok': True, 'updated': 0}), 200
+
+        target_ids = [int(r['id']) for r in rows]
+        t_placeholders = ','.join(['?'] * len(target_ids))
+        conn.execute(
+            f"UPDATE product_registration_requests SET status = 'DESCARTADO' WHERE id IN ({t_placeholders})",
+            tuple(target_ids),
+        )
+        updated = len(target_ids)
+        first = rows[0]
+        inv_lbl = str(first['invoice_number'] or 'S/N').strip()
+        sup_lbl = str(first['supplier'] or 'FORNECEDOR').strip()
+        dt_lbl = str(first['created_at'] or '')[:10]
+        sample_info = f"NF {inv_lbl} ({sup_lbl} · {dt_lbl})"
+
+        try:
+            conn.execute(
+                '''
+                INSERT INTO institutional_audit_log (
+                    event_type, category, actor_id, actor_name, actor_role,
+                    target_ref, summary, details_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ''',
+                (
+                    'QUEUE_BATCH_DISCARD',
+                    'RECEBIMENTO',
+                    op_id or 'SYSTEM',
+                    op_name or op_id or 'SYSTEM',
+                    op_role or 'ESTOQUISTA',
+                    inv_lbl,
+                    f"Descarte em lote de {updated} solicitação(ões) de cadastro — {sample_info}",
+                    json.dumps({'ids': target_ids, 'count': updated, 'context': sample_info}, ensure_ascii=False),
+                    _now_brt_iso(),
+                ),
+            )
+        except Exception:
+            pass
+
+        conn.commit()
+    finally:
+        conn.close()
+
+    return jsonify({'ok': True, 'updated': updated}), 200
+
 
 @app.route('/api/receiving/pending/sync-item-meta', methods=['POST'])
 def sync_pending_queue_item_meta():
