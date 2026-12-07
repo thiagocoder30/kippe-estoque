@@ -156,7 +156,7 @@ class KippeApplication {
          * Plano de coleta = recomendação.
          * Confirmação física = mutação.
          */
-        this.replenishmentCart = [];
+        this.replenishmentCart = this.loadPersistedReplenishmentCart();
         this.replenishmentProduct = null;
         this.replenishmentPickSteps = [];
         this.replenishmentPickIndex = 0;
@@ -3099,6 +3099,12 @@ class KippeApplication {
         const homeNewProdBtn = document.getElementById('btn-new-product-registration');
         if (homeNewProdBtn) {
             homeNewProdBtn.classList.toggle('hidden', !allowed);
+        }
+
+        const editCatalogBtn = document.getElementById('btn-edit-product-catalog');
+        if (editCatalogBtn) {
+            editCatalogBtn.classList.toggle('hidden', !allowed || !this.currentCatalogProduct?.id);
+            editCatalogBtn.onclick = () => this.openEditProductCatalogModal();
         }
 
         const roleUpper = String(this.currentOperator?.role || '').trim().toUpperCase();
@@ -6456,8 +6462,50 @@ class KippeApplication {
         }
     }
 
-    resetReplenishmentFlow() {
-        this.replenishmentCart = [];
+    loadPersistedReplenishmentCart() {
+        try {
+            const raw = window.localStorage?.getItem('kippe_replenishment_cart_v1');
+            if (!raw) return [];
+            const parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed)) return [];
+            return parsed
+                .filter(it => it && typeof it.sku === 'string' && it.sku.trim() && Number(it.quantity) > 0)
+                .map(it => ({
+                    sku: String(it.sku).trim().toUpperCase(),
+                    name: String(it.name || it.sku).trim().toUpperCase(),
+                    quantity: Math.max(1, Number.parseInt(it.quantity, 10) || 1),
+                }));
+        } catch {
+            return [];
+        }
+    }
+
+    savePersistedReplenishmentCart() {
+        try {
+            if (!Array.isArray(this.replenishmentCart) || this.replenishmentCart.length === 0) {
+                window.localStorage?.removeItem('kippe_replenishment_cart_v1');
+                return;
+            }
+            window.localStorage?.setItem(
+                'kippe_replenishment_cart_v1',
+                JSON.stringify(this.replenishmentCart)
+            );
+        } catch { /* ignora quota/modo privado */ }
+    }
+
+    clearPersistedReplenishmentCart() {
+        try {
+            window.localStorage?.removeItem('kippe_replenishment_cart_v1');
+        } catch { /* ignora */ }
+    }
+
+    resetReplenishmentFlow(clearCart = false) {
+        if (clearCart) {
+            this.replenishmentCart = [];
+            this.clearPersistedReplenishmentCart();
+        } else {
+            this.replenishmentCart = this.loadPersistedReplenishmentCart();
+        }
         this.replenishmentProduct = null;
         this.replenishmentPickSteps = [];
         this.replenishmentPickIndex = 0;
@@ -6892,6 +6940,8 @@ class KippeApplication {
     }
 
     renderReplenishmentCart() {
+        this.savePersistedReplenishmentCart();
+
         const items =
             document.getElementById(
                 'replenishment-cart-items'
@@ -7013,7 +7063,20 @@ class KippeApplication {
                     );
 
                 controls.className =
-                    'shrink-0 flex items-center gap-2';
+                    'shrink-0 flex items-center gap-1.5';
+
+                const minusBtn = document.createElement('button');
+                minusBtn.type = 'button';
+                minusBtn.className = 'w-7 h-7 rounded-lg border border-gray-300 bg-gray-50 text-gray-800 font-black text-xs active:scale-95';
+                minusBtn.textContent = '−';
+                minusBtn.addEventListener('click', () => {
+                    if (item.quantity > 1) {
+                        item.quantity -= 1;
+                    } else {
+                        this.replenishmentCart.splice(index, 1);
+                    }
+                    this.renderReplenishmentCart();
+                });
 
                 const quantity =
                     document.createElement(
@@ -7021,10 +7084,19 @@ class KippeApplication {
                     );
 
                 quantity.className =
-                    'bg-blue-50 text-[#124191] border border-blue-100 rounded-lg px-2 py-1 text-[10px] font-black';
+                    'bg-blue-50 text-[#124191] border border-blue-100 rounded-lg px-2 py-1 text-[10px] font-black min-w-[44px] text-center';
 
                 quantity.textContent =
                     `${item.quantity} UN`;
+
+                const plusBtn = document.createElement('button');
+                plusBtn.type = 'button';
+                plusBtn.className = 'w-7 h-7 rounded-lg border border-blue-200 bg-blue-50 text-[#124191] font-black text-xs active:scale-95';
+                plusBtn.textContent = '+';
+                plusBtn.addEventListener('click', () => {
+                    item.quantity += 1;
+                    this.renderReplenishmentCart();
+                });
 
                 const remove =
                     document.createElement(
@@ -7035,10 +7107,12 @@ class KippeApplication {
                     'button';
 
                 remove.className =
-                    'text-red-600 border border-red-200 bg-red-50 rounded-lg px-2 py-1 text-[9px] font-black';
+                    'text-red-600 border border-red-200 bg-red-50 rounded-lg px-2 py-1 text-[9px] font-black ml-0.5';
 
                 remove.textContent =
-                    'REMOVER';
+                    '✕';
+
+                remove.title = 'Remover item';
 
                 remove.addEventListener(
                     'click',
@@ -7052,13 +7126,10 @@ class KippeApplication {
                     }
                 );
 
-                controls.appendChild(
-                    quantity
-                );
-
-                controls.appendChild(
-                    remove
-                );
+                controls.appendChild(minusBtn);
+                controls.appendChild(quantity);
+                controls.appendChild(plusBtn);
+                controls.appendChild(remove);
 
                 card.appendChild(
                     info
@@ -7539,6 +7610,9 @@ class KippeApplication {
     }
 
     finishReplenishmentPick() {
+        this.replenishmentCart = [];
+        this.clearPersistedReplenishmentCart();
+
         document.getElementById(
             'replenishment-pick-view'
         )?.classList.add(
@@ -7861,9 +7935,40 @@ class KippeApplication {
         )?.addEventListener(
             'click',
             () => {
-                this.resetReplenishmentFlow();
+                this.resetReplenishmentFlow(true);
 
                 input?.focus();
+            }
+        );
+
+        document.getElementById(
+            'btn-replenishment-search'
+        )?.addEventListener(
+            'click',
+            async () => {
+                await this.loadReplenishmentProduct(
+                    input?.value || ''
+                );
+            }
+        );
+
+        document.getElementById(
+            'btn-replenishment-keypad-toggle'
+        )?.addEventListener(
+            'click',
+            (ev) => {
+                if (!input) return;
+                const isNumeric = input.getAttribute('inputmode') === 'numeric';
+                if (isNumeric) {
+                    input.setAttribute('inputmode', 'text');
+                    input.removeAttribute('pattern');
+                    ev.currentTarget.textContent = 'ABC';
+                } else {
+                    input.setAttribute('inputmode', 'numeric');
+                    input.setAttribute('pattern', '[0-9]*');
+                    ev.currentTarget.textContent = '123';
+                }
+                input.focus();
             }
         );
     }

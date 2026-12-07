@@ -826,8 +826,129 @@ def get_produto(sku):
     return jsonify({
         'id': product.id,
         'name': product.name,
+        'ean': getattr(product, 'ean', '') or '',
+        'unit_of_measure': getattr(product, 'unit_of_measure', 'un') or 'un',
+        'category_id': getattr(product, 'category_id', None) or '',
+        'status': getattr(product, 'status', 'ATIVO') or 'ATIVO',
         'quantity': product.quantity
     })
+
+
+@app.route('/api/produto/<sku>', methods=['PATCH', 'PUT'])
+def update_produto(sku):
+    if not _has_valid_session():
+        return jsonify({'error': 'Operador não autenticado.'}), 401
+
+    _, _, op_role = _get_active_operator_context()
+    if not AccessControl.can_manage_operational_catalog(op_role):
+        return jsonify({'error': 'Autorização negada: perfil sem permissão para editar cadastro de produto.'}), 403
+
+    norm_sku = str(sku or '').strip().upper()
+    if not norm_sku:
+        return jsonify({'error': 'SKU inválido.'}), 400
+
+    data = request.json or {}
+    new_name = str(data.get('name') or '').strip().upper()
+    if not new_name:
+        return jsonify({'error': 'A descrição do produto é obrigatória.'}), 400
+
+    raw_ean = str(data.get('ean') or '').strip()
+    new_ean = re.sub(r'[^0-9A-Za-z]', '', raw_ean).upper()
+    new_unit = str(data.get('unit_of_measure') or 'un').strip().lower() or 'un'
+    if new_unit not in ('un', 'kg', 'lt'):
+        return jsonify({'error': f"Unidade de medida '{new_unit}' inválida. Use UN, KG ou LT."}), 400
+
+    raw_cat = data.get('category_id')
+    new_cat = str(raw_cat).strip() if raw_cat is not None and str(raw_cat).strip() != '' else None
+    new_status = str(data.get('status') or 'ATIVO').strip().upper() or 'ATIVO'
+    if new_status not in ('ATIVO', 'INATIVO'):
+        new_status = 'ATIVO'
+
+    product = container.product_repository.get_by_id(norm_sku)
+    if not product:
+        return jsonify({'error': f'Produto {norm_sku} não encontrado.'}), 404
+
+    if new_ean:
+        for other in container.product_repository.get_all():
+            if str(other.id).strip().upper() != norm_sku and str(getattr(other, 'ean', '') or '').strip().upper() == new_ean:
+                return jsonify({
+                    'error': f"O EAN {new_ean} já está cadastrado no produto {other.id} ({other.name})."
+                }), 409
+
+    old_name = str(product.name or '').strip()
+    old_ean = str(getattr(product, 'ean', '') or '').strip()
+    old_unit = str(getattr(product, 'unit_of_measure', 'un') or 'un').strip().lower()
+    old_cat = str(getattr(product, 'category_id', None) or '').strip()
+    old_status = str(getattr(product, 'status', 'ATIVO') or 'ATIVO').strip().upper()
+
+    product.name = new_name
+    product.ean = new_ean
+    product.unit_of_measure = new_unit
+    product.category_id = new_cat
+    product.status = new_status
+
+    try:
+        container.product_repository.save(product)
+    except Exception as exc:
+        return jsonify({'error': f'Falha ao salvar alterações no banco: {exc}'}), 500
+
+    try:
+        aux_conn = _get_kippe_db()
+        try:
+            aux_conn.execute(
+                '''
+                UPDATE sku_aliases
+                   SET ean = ?,
+                       catalog_name = ?,
+                       updated_at = ?
+                 WHERE sku = ?
+                ''',
+                (new_ean, new_name, _now_brt_iso(), norm_sku),
+            )
+            aux_conn.commit()
+        finally:
+            aux_conn.close()
+    except Exception:
+        pass
+
+    changes = []
+    if old_ean != new_ean:
+        changes.append(f"EAN: {old_ean or 'VAZIO'} → {new_ean or 'VAZIO'}")
+    if old_name != new_name:
+        changes.append(f"Nome: {old_name} → {new_name}")
+    if old_unit != new_unit:
+        changes.append(f"Unidade: {old_unit.upper()} → {new_unit.upper()}")
+    if (old_cat or '') != (new_cat or ''):
+        changes.append(f"Categoria: {old_cat or 'SEM'} → {new_cat or 'SEM'}")
+    if old_status != new_status:
+        changes.append(f"Status: {old_status} → {new_status}")
+
+    diff_summary = '; '.join(changes) if changes else 'Dados cadastrais confirmados sem alteração'
+    _record_audit_event(
+        "PRODUCT_UPDATED",
+        "CATALOGO",
+        f"Cadastro editado ({norm_sku}): {diff_summary}",
+        target_ref=norm_sku,
+        details={
+            'sku': norm_sku,
+            'before': {'name': old_name, 'ean': old_ean, 'unit_of_measure': old_unit, 'category_id': old_cat, 'status': old_status},
+            'after': {'name': new_name, 'ean': new_ean, 'unit_of_measure': new_unit, 'category_id': new_cat or '', 'status': new_status},
+        },
+    )
+
+    return jsonify({
+        'ok': True,
+        'message': 'Cadastro atualizado com sucesso.',
+        'product': {
+            'id': norm_sku,
+            'name': new_name,
+            'ean': new_ean,
+            'unit_of_measure': new_unit,
+            'category_id': new_cat or '',
+            'status': new_status,
+            'quantity': int(getattr(product, 'quantity', 0) or 0),
+        }
+    }), 200
 
 
 @app.route('/api/reposicao/<sku>', methods=['GET'])

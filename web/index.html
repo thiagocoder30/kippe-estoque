@@ -511,6 +511,13 @@ if ('serviceWorker' in navigator) {
                     VER HISTÓRICO
                 </button>
                 <button
+                    id="btn-edit-product-catalog"
+                    type="button"
+                    class="hidden w-full mt-2 bg-slate-800 text-white rounded-lg px-3 py-2.5 text-[10px] font-black tracking-wider active:scale-[0.98]"
+                >
+                    ✏️ EDITAR CADASTRO
+                </button>
+                <button
                     id="btn-existing-stock-onboarding"
                     type="button"
                     class="hidden w-full mt-2 bg-amber-600 text-white rounded-lg px-3 py-2.5 text-[10px] font-black tracking-wider active:scale-[0.98]"
@@ -640,19 +647,39 @@ if ('serviceWorker' in navigator) {
                         01 • PRODUTO
                     </p>
 
-                    <div class="flex gap-2 mt-2">
+                    <div class="flex gap-1.5 mt-2">
                         <input
                             id="replenishment-product-input"
                             type="text"
+                            inputmode="numeric"
+                            pattern="[0-9]*"
+                            enterkeyhint="search"
                             autocomplete="off"
                             class="flex-1 min-w-0 border border-gray-300 rounded-lg px-3 py-2.5 text-sm font-mono font-black uppercase outline-none focus:border-[#124191]"
-                            placeholder="EAN / SKU"
+                            placeholder="DIGITE EAN / SKU"
                         >
+
+                        <button
+                            id="btn-replenishment-keypad-toggle"
+                            type="button"
+                            title="Alternar teclado numérico / alfanumérico"
+                            class="shrink-0 bg-slate-100 border border-gray-300 text-slate-700 px-2.5 rounded-lg text-[9px] font-black active:scale-95"
+                        >
+                            123
+                        </button>
+
+                        <button
+                            id="btn-replenishment-search"
+                            type="button"
+                            class="shrink-0 bg-emerald-600 text-white px-3 rounded-lg text-[10px] font-black active:scale-95 shadow-sm"
+                        >
+                            BUSCAR
+                        </button>
 
                         <button
                             id="btn-replenishment-scanner"
                             type="button"
-                            class="shrink-0 bg-[#124191] text-white px-4 rounded-lg text-[10px] font-black active:scale-95 shadow-sm"
+                            class="shrink-0 bg-[#124191] text-white px-3 rounded-lg text-[10px] font-black active:scale-95 shadow-sm"
                         >
                             BIPAR
                         </button>
@@ -2523,8 +2550,8 @@ if ('serviceWorker' in navigator) {
         </button>
     </nav>
 
-    <script src="/web/js/features/conference.js?v=36" type="module"></script>
-    <script src="/web/js/features/validity.js?v=36" type="module"></script>
+    <script src="/web/js/features/conference.js?v=37" type="module"></script>
+    <script src="/web/js/features/validity.js?v=37" type="module"></script>
     <script src="/web/js/app.js?v=sprint14_dedup_guard" type="module"></script>
     <script src="/web/js/product_search.js?v=canonical_1" type="module"></script>
 
