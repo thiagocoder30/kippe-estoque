@@ -868,6 +868,8 @@ class KippeApplication {
             activeTab: isEstoquistaModal ? 'ALL' : 'CANHOTO',
             collapsedDates: {},
             collapsedNfs: {},
+            collapsedConfDates: {},
+            expandedConfIds: {},
             skuOverridesByConf: {},
         };
 
@@ -1317,6 +1319,16 @@ class KippeApplication {
                     qState.datePreset = '7D';
                     renderAll();
                 });
+
+                const stripAutoIndet = () => {
+                    dateBar.querySelectorAll('button').forEach(b => {
+                        if (!b.hasAttribute('data-eq-date-preset') && b.id !== 'eq-date-exact-clear') {
+                            b.remove();
+                        }
+                    });
+                };
+                stripAutoIndet();
+                setTimeout(stripAutoIndet, 0);
             }
 
             const tabsBar = modal.querySelector('#eq-tabs-bar');
@@ -1514,104 +1526,172 @@ class KippeApplication {
                 }
             }
 
-            const prodGroupedHtml = renderGroupedRequestsHtml(filteredReqs);
+            const renderGroupedConferencesHtml = (confs) => {
+                if (!confs.length) {
+                    return '<div style="background:#F8FAFC;border:1px dashed #CBD5E1;border-radius:10px;padding:12px;text-align:center;font-size:11px;font-weight:700;color:#64748B;">Nenhuma conferência aguardando armazenagem para este filtro.</div>';
+                }
 
-            const confHtml = filteredConfs.map(cf => {
-                const cfDay = formatDayLabel(extractDayKey(cf.created_at));
-                const cfTime = formatTimeShort(cf.created_at);
-                return `
-                <div style="border:1.5px solid #93C5FD;background:#EFF6FF;border-radius:12px;padding:11px;display:flex;flex-direction:column;gap:10px;">
-                    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding-bottom:8px;border-bottom:1px solid #DBEAFE;">
-                        <div style="min-width:0;flex:1;">
-                            <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-                                <span style="display:inline-block;background:#124191;color:#FFFFFF;font-size:9px;font-weight:900;padding:2px 7px;border-radius:5px;text-transform:uppercase;">
-                                    NF ${escSafe(cf.invoice_number || 'S/N')}
-                                </span>
-                                <span style="display:inline-block;background:#DBEAFE;color:#1E40AF;font-size:8.5px;font-weight:900;padding:2px 6px;border-radius:5px;">
-                                    📅 ${escSafe(cfDay)}${cfTime ? ` · ${cfTime}` : ''}
-                                </span>
-                            </div>
-                            <p style="font-size:11px;font-weight:900;color:#0F172A;text-transform:uppercase;margin:4px 0 0;line-height:1.3;word-break:break-word;">
-                                ${escSafe(cf.supplier)}
-                            </p>
-                        </div>
-                        <span style="font-size:9px;font-weight:800;color:#334155;background:#FFFFFF;border:1px solid #CBD5E1;padding:3px 7px;border-radius:6px;white-space:nowrap;flex-shrink:0;">
-                            Por ${escSafe(cf.submitted_by_name)}
-                        </span>
-                    </div>
+                const dateMap = new Map();
+                for (const cf of confs) {
+                    const dk = extractDayKey(cf.created_at);
+                    if (!dateMap.has(dk)) dateMap.set(dk, []);
+                    dateMap.get(dk).push(cf);
+                }
 
-                    <div style="display:flex;flex-direction:column;gap:8px;">
-                        ${(cf.items || []).map((it, idx) => {
+                const sortedDays = Array.from(dateMap.keys()).sort((a, b) => {
+                    if (a === 'SEM_DATA') return 1;
+                    if (b === 'SEM_DATA') return -1;
+                    return b.localeCompare(a);
+                });
+
+                const autoExpandSingle = confs.length === 1;
+
+                return sortedDays.map(dk => {
+                    const dayConfs = dateMap.get(dk);
+                    const totalItemsInDay = dayConfs.reduce((acc, c) => acc + (Array.isArray(c.items) ? c.items.length : 0), 0);
+                    const isDateCollapsed = Boolean(qState.collapsedConfDates[dk]);
+
+                    const confCardsHtml = isDateCollapsed ? '' : dayConfs.map(cf => {
+                        const cfTime = formatTimeShort(cf.created_at);
+                        const itemsArr = Array.isArray(cf.items) ? cf.items : [];
+                        const isExpanded = autoExpandSingle || Boolean(qState.expandedConfIds[cf.id]);
+
+                        let unlinkedCount = 0;
+                        let missingExpCount = 0;
+                        itemsArr.forEach((it, idx) => {
                             const overrideSku = qState.skuOverridesByConf[cf.id]?.[String(idx)];
                             const curSku = String(overrideSku || it.sku || '').trim().toUpperCase();
-                            const hasValidSku = Boolean(curSku && !curSku.startsWith('TEMP-'));
-                            const safeDescAttr = String(it.name || it.sku || '').replace(/"/g, '&quot;');
-                            const safeEanAttr = String(it.ean || '').replace(/"/g, '&quot;');
-                            const badgeBg = hasValidSku ? '#DCFCE7' : '#FEF3C7';
-                            const badgeColor = hasValidSku ? '#166534' : '#92400E';
-                            const badgeBorder = hasValidSku ? '#86EFAC' : '#FCD34D';
-                            const badgeText = hasValidSku ? ('✓ SKU: ' + curSku) : '⚠ SEM VÍNCULO NO CATÁLOGO';
-                            const linkBtnBg = hasValidSku ? '#F1F5F9' : '#059669';
-                            const linkBtnColor = hasValidSku ? '#334155' : '#FFFFFF';
-                            const linkBtnBorder = hasValidSku ? '1px solid #CBD5E1' : 'none';
-                            const linkBtnLabel = hasValidSku ? 'TROCAR SKU' : 'VINCULAR PRODUTO';
-                            return `
-                            <div style="background:#FFFFFF;border:1px solid #DBEAFE;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;">
-                                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
-                                    <p style="font-size:11px;font-weight:900;color:#1E293B;margin:0;line-height:1.3;flex:1;min-width:0;word-break:break-word;text-transform:uppercase;">
-                                        ${escSafe(it.name || it.sku)}
-                                    </p>
-                                    <span style="flex-shrink:0;background:#DBEAFE;color:#124191;font-size:10px;font-weight:900;padding:2px 7px;border-radius:6px;white-space:nowrap;">
-                                        ${it.quantity || it.scanned || 0} UN
-                                    </span>
-                                </div>
-                                <div data-cf-sku-bar="${cf.id}:${idx}" style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
-                                    <span data-cf-sku-badge style="display:inline-block;background:${badgeBg};color:${badgeColor};border:1px solid ${badgeBorder};font-size:9px;font-weight:900;padding:3px 7px;border-radius:6px;text-transform:uppercase;line-height:1.25;">
-                                        ${badgeText}
-                                    </span>
-                                    <button type="button" data-cf-link-sku="${cf.id}:${idx}" data-cf-item-desc="${safeDescAttr}" data-cf-item-ean="${safeEanAttr}"
-                                        style="background:${linkBtnBg};color:${linkBtnColor};border:${linkBtnBorder};border-radius:6px;padding:4px 8px;font-size:9px;font-weight:900;text-transform:uppercase;cursor:pointer;white-space:nowrap;">
-                                        ${linkBtnLabel}
-                                    </button>
-                                </div>
-                                <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;">
-                                    <div style="min-width:0;">
-                                        <label style="display:block;font-size:8.5px;font-weight:900;color:#64748B;text-transform:uppercase;margin-bottom:3px;">LOTE (OPC.)</label>
-                                        <input type="text" data-cf-batch="${cf.id}:${idx}" value="${escSafe(it.batch_code || '')}" placeholder="EX: L123"
-                                            style="width:100%;height:36px;box-sizing:border-box;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:7px;padding:0 9px;font-size:11px;font-weight:800;text-transform:uppercase;color:#0F172A;outline:none;">
-                                    </div>
-                                    <div style="min-width:0;">
-                                        <label style="display:block;font-size:8.5px;font-weight:900;color:#64748B;text-transform:uppercase;margin-bottom:3px;">VALIDADE</label>
-                                        <div style="display:flex;align-items:center;gap:4px;">
-                                            <input type="${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? 'text' : 'date'}" data-cf-exp="${cf.id}:${idx}" value="${escSafe(it.expiration_date || '')}" ${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? 'readonly' : ''}
-                                                style="flex:1;min-width:0;height:36px;box-sizing:border-box;background:${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#EEF2FF' : '#F8FAFC'};border:1px solid ${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#818CF8' : '#CBD5E1'};border-radius:7px;padding:0 6px;font-size:${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '9.5px' : '11px'};font-weight:900;color:${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#3730A3' : '#0F172A'};outline:none;">
-                                            <button type="button" data-cf-exp-indet="${cf.id}:${idx}"
-                                                onclick="window.kippeToggleIndeterminateInput && window.kippeToggleIndeterminateInput(this.previousElementSibling, this)"
-                                                title="Marcar validade indeterminada"
-                                                style="flex-shrink:0;height:36px;padding:0 7px;border-radius:7px;border:1px solid ${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#124191' : '#CBD5E1'};background:${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#124191' : '#F1F5F9'};color:${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#FFFFFF' : '#334155'};font-size:8.5px;font-weight:900;cursor:pointer;">
-                                                INDET.
+                            if (!curSku || curSku.startsWith('TEMP-')) unlinkedCount += 1;
+                            if (!String(it.expiration_date || '').trim()) missingExpCount += 1;
+                        });
+
+                        let statusPill = '';
+                        if (unlinkedCount > 0) {
+                            statusPill = `<span style="font-size:8.5px;font-weight:900;color:#92400E;background:#FEF3C7;border:1px solid #FCD34D;padding:2px 6px;border-radius:5px;white-space:nowrap;">⚠ ${unlinkedCount} sem vínculo</span>`;
+                        } else if (missingExpCount > 0) {
+                            statusPill = `<span style="font-size:8.5px;font-weight:900;color:#9A3412;background:#FFEDD5;border:1px solid #FDBA74;padding:2px 6px;border-radius:5px;white-space:nowrap;">⚠ Validade (${missingExpCount})</span>`;
+                        } else {
+                            statusPill = `<span style="font-size:8.5px;font-weight:900;color:#166534;background:#DCFCE7;border:1px solid #86EFAC;padding:2px 6px;border-radius:5px;white-space:nowrap;">✓ Pronta</span>`;
+                        }
+
+                        const expandedBodyHtml = !isExpanded ? '' : `
+                            <div style="display:flex;flex-direction:column;gap:8px;margin-top:9px;padding-top:9px;border-top:1px solid #DBEAFE;">
+                                ${itemsArr.map((it, idx) => {
+                                    const overrideSku = qState.skuOverridesByConf[cf.id]?.[String(idx)];
+                                    const curSku = String(overrideSku || it.sku || '').trim().toUpperCase();
+                                    const hasValidSku = Boolean(curSku && !curSku.startsWith('TEMP-'));
+                                    const safeDescAttr = String(it.name || it.sku || '').replace(/"/g, '&quot;');
+                                    const safeEanAttr = String(it.ean || '').replace(/"/g, '&quot;');
+                                    const badgeBg = hasValidSku ? '#DCFCE7' : '#FEF3C7';
+                                    const badgeColor = hasValidSku ? '#166534' : '#92400E';
+                                    const badgeBorder = hasValidSku ? '#86EFAC' : '#FCD34D';
+                                    const badgeText = hasValidSku ? ('✓ SKU: ' + curSku) : '⚠ SEM VÍNCULO NO CATÁLOGO';
+                                    const linkBtnBg = hasValidSku ? '#F1F5F9' : '#059669';
+                                    const linkBtnColor = hasValidSku ? '#334155' : '#FFFFFF';
+                                    const linkBtnBorder = hasValidSku ? '1px solid #CBD5E1' : 'none';
+                                    const linkBtnLabel = hasValidSku ? 'TROCAR SKU' : 'VINCULAR PRODUTO';
+                                    return `
+                                    <div style="background:#FFFFFF;border:1px solid #DBEAFE;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;">
+                                        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+                                            <p style="font-size:11px;font-weight:900;color:#1E293B;margin:0;line-height:1.3;flex:1;min-width:0;word-break:break-word;text-transform:uppercase;">
+                                                ${escSafe(it.name || it.sku)}
+                                            </p>
+                                            <span style="flex-shrink:0;background:#DBEAFE;color:#124191;font-size:10px;font-weight:900;padding:2px 7px;border-radius:6px;white-space:nowrap;">
+                                                ${it.quantity || it.scanned || 0} UN
+                                            </span>
+                                        </div>
+                                        <div data-cf-sku-bar="${cf.id}:${idx}" style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                                            <span data-cf-sku-badge style="display:inline-block;background:${badgeBg};color:${badgeColor};border:1px solid ${badgeBorder};font-size:9px;font-weight:900;padding:3px 7px;border-radius:6px;text-transform:uppercase;line-height:1.25;">
+                                                ${badgeText}
+                                            </span>
+                                            <button type="button" data-cf-link-sku="${cf.id}:${idx}" data-cf-item-desc="${safeDescAttr}" data-cf-item-ean="${safeEanAttr}"
+                                                style="background:${linkBtnBg};color:${linkBtnColor};border:${linkBtnBorder};border-radius:6px;padding:4px 8px;font-size:9px;font-weight:900;text-transform:uppercase;cursor:pointer;white-space:nowrap;">
+                                                ${linkBtnLabel}
                                             </button>
                                         </div>
+                                        <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;">
+                                            <div style="min-width:0;">
+                                                <label style="display:block;font-size:8.5px;font-weight:900;color:#64748B;text-transform:uppercase;margin-bottom:3px;">LOTE (OPC.)</label>
+                                                <input type="text" data-cf-batch="${cf.id}:${idx}" value="${escSafe(it.batch_code || '')}" placeholder="EX: L123"
+                                                    style="width:100%;height:36px;box-sizing:border-box;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:7px;padding:0 9px;font-size:11px;font-weight:800;text-transform:uppercase;color:#0F172A;outline:none;">
+                                            </div>
+                                            <div style="min-width:0;">
+                                                <label style="display:block;font-size:8.5px;font-weight:900;color:#64748B;text-transform:uppercase;margin-bottom:3px;">VALIDADE</label>
+                                                <div style="display:flex;align-items:center;gap:4px;">
+                                                    <input type="${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? 'text' : 'date'}" data-cf-exp="${cf.id}:${idx}" value="${escSafe(it.expiration_date || '')}" ${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? 'readonly' : ''}
+                                                        style="flex:1;min-width:0;height:36px;box-sizing:border-box;background:${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#EEF2FF' : '#F8FAFC'};border:1px solid ${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#818CF8' : '#CBD5E1'};border-radius:7px;padding:0 6px;font-size:${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '9.5px' : '11px'};font-weight:900;color:${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#3730A3' : '#0F172A'};outline:none;">
+                                                    <button type="button" data-cf-exp-indet="${cf.id}:${idx}"
+                                                        onclick="window.kippeToggleIndeterminateInput && window.kippeToggleIndeterminateInput(this.previousElementSibling, this)"
+                                                        title="Marcar validade indeterminada"
+                                                        style="flex-shrink:0;height:36px;padding:0 7px;border-radius:7px;border:1px solid ${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#124191' : '#CBD5E1'};background:${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#124191' : '#F1F5F9'};color:${String(it.expiration_date || '').toUpperCase() === 'INDETERMINADA' ? '#FFFFFF' : '#334155'};font-size:8.5px;font-weight:900;cursor:pointer;">
+                                                        INDET.
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
                                     </div>
+                                `;
+                                }).join('')}
+
+                                <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding-top:2px;">
+                                    <button type="button" data-cf-approve="${cf.id}"
+                                        style="background:#16A34A;color:#FFFFFF;border:none;border-radius:9px;padding:11px 12px;font-size:10px;font-weight:900;text-transform:uppercase;box-shadow:0 2px 4px rgba(22,163,74,0.25);cursor:pointer;">
+                                        ✅ APROVAR & ARMAZENAR
+                                    </button>
+                                    <button type="button" data-cf-reject="${cf.id}"
+                                        style="background:#FFFFFF;color:#DC2626;border:1px solid #FECACA;border-radius:9px;padding:11px 12px;font-size:10px;font-weight:900;text-transform:uppercase;cursor:pointer;">
+                                        REJEITAR
+                                    </button>
                                 </div>
                             </div>
                         `;
-                        }).join('')}
-                    </div>
 
-                    <div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding-top:2px;">
-                        <button type="button" data-cf-approve="${cf.id}"
-                            style="background:#16A34A;color:#FFFFFF;border:none;border-radius:9px;padding:11px 12px;font-size:10px;font-weight:900;text-transform:uppercase;box-shadow:0 2px 4px rgba(22,163,74,0.25);cursor:pointer;">
-                            ✅ APROVAR & ARMAZENAR
-                        </button>
-                        <button type="button" data-cf-reject="${cf.id}"
-                            style="background:#FFFFFF;color:#DC2626;border:1px solid #FECACA;border-radius:9px;padding:11px 12px;font-size:10px;font-weight:900;text-transform:uppercase;cursor:pointer;">
-                            REJEITAR
-                        </button>
-                    </div>
-                </div>
-            `;
-            }).join('') || '<div style="background:#F8FAFC;border:1px dashed #CBD5E1;border-radius:10px;padding:12px;text-align:center;font-size:11px;font-weight:700;color:#64748B;">Nenhuma conferência aguardando armazenagem para este filtro.</div>';
+                        return `
+                            <div style="border:1.5px solid #93C5FD;background:#EFF6FF;border-radius:11px;padding:10px;">
+                                <button type="button" data-eq-toggle-conf="${cf.id}"
+                                    style="width:100%;text-align:left;background:none;border:none;padding:0;cursor:pointer;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+                                    <div style="min-width:0;flex:1;">
+                                        <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                                            <span style="display:inline-block;background:#124191;color:#FFFFFF;font-size:8.5px;font-weight:900;padding:2px 7px;border-radius:5px;text-transform:uppercase;">
+                                                NF ${escSafe(cf.invoice_number || 'S/N')}
+                                            </span>
+                                            <span style="font-size:9px;font-weight:900;color:#1E40AF;background:#DBEAFE;border:1px solid #BFDBFE;padding:1px 6px;border-radius:5px;">
+                                                ${itemsArr.length} item(ns) ${isExpanded ? '▾' : '▸'}
+                                            </span>
+                                            ${statusPill}
+                                        </div>
+                                        <p style="font-size:10.5px;font-weight:900;color:#0F172A;text-transform:uppercase;margin:4px 0 0;line-height:1.25;word-break:break-word;">
+                                            ${escSafe(cf.supplier)}
+                                        </p>
+                                        <p style="font-size:9px;font-weight:700;color:#475569;margin:2px 0 0;">
+                                            Por ${escSafe(cf.submitted_by_name)}${cfTime ? ` · ${cfTime}` : ''}
+                                        </p>
+                                    </div>
+                                </button>
+                                ${expandedBodyHtml}
+                            </div>
+                        `;
+                    }).join('');
+
+                    return `
+                        <div style="border:1px solid #DBEAFE;background:#F8FAFC;border-radius:12px;padding:9px;display:flex;flex-direction:column;gap:8px;">
+                            <button type="button" data-eq-toggle-conf-date="${escSafe(dk)}"
+                                style="width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;background:#FFFFFF;border:1px solid #BFDBFE;border-radius:9px;padding:8px 10px;cursor:pointer;">
+                                <span style="font-size:10px;font-weight:900;color:#1E293B;text-transform:uppercase;">
+                                    📅 ${escSafe(formatDayLabel(dk))}
+                                </span>
+                                <span style="font-size:9px;font-weight:900;color:#124191;background:#EFF6FF;border:1px solid #BFDBFE;padding:2px 7px;border-radius:6px;white-space:nowrap;">
+                                    ${dayConfs.length} NF(s) · ${totalItemsInDay} item(ns) ${isDateCollapsed ? '▸' : '▾'}
+                                </span>
+                            </button>
+                            ${confCardsHtml}
+                        </div>
+                    `;
+                }).join('');
+            };
+
+            const prodGroupedHtml = renderGroupedRequestsHtml(filteredReqs);
+            const confHtml = renderGroupedConferencesHtml(filteredConfs);
 
             const canhotoHtml = filteredCanhotos.map(grp => `
                 <div style="border:1.5px solid #FDBA74;background:#FFF7ED;border-radius:12px;padding:11px;display:flex;flex-direction:column;gap:8px;">
@@ -1736,6 +1816,42 @@ class KippeApplication {
                     const nfk = btn.getAttribute('data-eq-toggle-nf');
                     qState.collapsedNfs[nfk] = !qState.collapsedNfs[nfk];
                     renderBody();
+                });
+            });
+
+            modal.querySelectorAll('[data-eq-toggle-conf-date]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const dk = btn.getAttribute('data-eq-toggle-conf-date');
+                    qState.collapsedConfDates[dk] = !qState.collapsedConfDates[dk];
+                    renderBody();
+                });
+            });
+
+            modal.querySelectorAll('[data-eq-toggle-conf]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const cfId = btn.getAttribute('data-eq-toggle-conf');
+                    qState.expandedConfIds[cfId] = !qState.expandedConfIds[cfId];
+                    renderBody();
+                });
+            });
+
+            modal.querySelectorAll('[data-cf-batch]').forEach(inp => {
+                inp.addEventListener('input', () => {
+                    const [cfId, idxStr] = (inp.getAttribute('data-cf-batch') || '').split(':');
+                    const cfObj = qState.confList.find(c => String(c.id) === String(cfId));
+                    if (cfObj && Array.isArray(cfObj.items) && cfObj.items[Number(idxStr)]) {
+                        cfObj.items[Number(idxStr)].batch_code = inp.value.trim().toUpperCase();
+                    }
+                });
+            });
+
+            modal.querySelectorAll('[data-cf-exp]').forEach(inp => {
+                inp.addEventListener('change', () => {
+                    const [cfId, idxStr] = (inp.getAttribute('data-cf-exp') || '').split(':');
+                    const cfObj = qState.confList.find(c => String(c.id) === String(cfId));
+                    if (cfObj && Array.isArray(cfObj.items) && cfObj.items[Number(idxStr)]) {
+                        cfObj.items[Number(idxStr)].expiration_date = inp.value;
+                    }
                 });
             });
 
